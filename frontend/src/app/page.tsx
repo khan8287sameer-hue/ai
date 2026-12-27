@@ -12,7 +12,7 @@ import { useSidebar } from "@/hooks/use-sidebar";
 import { cn } from "@/lib/utils";
 
 export default function HomePage() {
-  const { isCollapsed, toggleSidebar } = useSidebar();
+  const { isCollapsed, isMobileOpen, toggleSidebar, openMobileSidebar, closeMobileSidebar } = useSidebar();
 
   return (
     <div className="flex h-screen">
@@ -21,6 +21,8 @@ export default function HomePage() {
         toggleSidebar={toggleSidebar}
         activeSection="dashboard"
         setActiveSection={() => {}}
+        isMobileOpen={isMobileOpen}
+        onMobileClose={closeMobileSidebar}
       />
       <div
         className={cn(
@@ -32,17 +34,18 @@ export default function HomePage() {
           sectionTitle="Dashboard"
           sectionSubtitle="System overview and status"
           showConnection
+          onMenuToggle={openMobileSidebar}
         />
         <PageWrapper>
           <ContentArea className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-8 space-y-6">
+            <div className="lg:col-span-9 space-y-6">
               <SystemOverview />
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <RecentActivity />
                 <RecentConversations />
               </div>
             </div>
-            <div className="lg:col-span-4 space-y-6">
+            <div className="lg:col-span-3 space-y-6">
               <QuickActions />
               <div className="p-6 rounded-lg border border-border bg-graphite">
                 <h3 className="text-sm font-semibold text-text-primary mb-4">

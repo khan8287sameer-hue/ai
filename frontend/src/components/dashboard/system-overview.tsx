@@ -45,24 +45,25 @@ export function SystemOverview() {
       <CardContent>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {stats.map((stat) => (
-            <div key={stat.label} className="p-4 rounded-lg bg-surface border border-border">
+            <div key={stat.label} className="p-4 rounded-lg bg-surface border border-border flex flex-col h-full">
               <div className="flex items-center justify-between mb-3">
-                <div className="w-8 h-8 rounded bg-graphite/50 flex items-center justify-center">
+                <div className="w-8 h-8 rounded bg-graphite/50 flex items-center justify-center shrink-0">
                   <stat.icon className="w-4 h-4 text-text-muted" />
                 </div>
                 <Badge
-                  variant="destructive"
-                  className="h-5 w-5 px-1 flex items-center gap-1"
+                  variant={stat.status === "disconnected" ? "destructive" : "secondary"}
+                  className="text-[10px] px-2 py-1 truncate max-w-[80px]"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-status-disconnected"></span>
                   {stat.status}
                 </Badge>
               </div>
-              <div>
-                <p className="text-lg font-mono font-bold text-text-primary">
+              <div className="flex-1">
+                <p className="text-lg font-mono font-bold text-text-primary truncate">
                   {stat.value}
                 </p>
-                <p className="text-xs text-text-muted">{stat.subtext}</p>
+                <p className="text-xs text-text-muted mt-1 line-clamp-2">
+                  {stat.subtext}
+                </p>
               </div>
             </div>
           ))}

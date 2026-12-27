@@ -9,7 +9,7 @@ import { useSidebar } from "@/hooks/use-sidebar";
 import { cn } from "@/lib/utils";
 
 export default function SkillsPage() {
-  const { isCollapsed, toggleSidebar } = useSidebar();
+  const { isCollapsed, isMobileOpen, toggleSidebar, openMobileSidebar, closeMobileSidebar } = useSidebar();
 
   return (
     <div className="flex h-screen">
@@ -18,6 +18,8 @@ export default function SkillsPage() {
         toggleSidebar={toggleSidebar}
         activeSection="skills"
         setActiveSection={() => {}}
+        isMobileOpen={isMobileOpen}
+        onMobileClose={closeMobileSidebar}
       />
       <div
         className={cn(
@@ -29,6 +31,7 @@ export default function SkillsPage() {
           sectionTitle="Skills"
           sectionSubtitle="Skills manager and capability registry"
           showConnection
+          onMenuToggle={openMobileSidebar}
         />
         <PageWrapper>
           <ContentArea>

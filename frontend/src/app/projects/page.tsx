@@ -9,7 +9,7 @@ import { useSidebar } from "@/hooks/use-sidebar";
 import { cn } from "@/lib/utils";
 
 export default function ProjectsPage() {
-  const { isCollapsed, toggleSidebar } = useSidebar();
+  const { isCollapsed, isMobileOpen, toggleSidebar, openMobileSidebar, closeMobileSidebar } = useSidebar();
 
   return (
     <div className="flex h-screen">
@@ -18,6 +18,8 @@ export default function ProjectsPage() {
         toggleSidebar={toggleSidebar}
         activeSection="projects"
         setActiveSection={() => {}}
+        isMobileOpen={isMobileOpen}
+        onMobileClose={closeMobileSidebar}
       />
       <div
         className={cn(
@@ -29,6 +31,7 @@ export default function ProjectsPage() {
           sectionTitle="Projects"
           sectionSubtitle="Project management and workspace organization"
           showConnection
+          onMenuToggle={openMobileSidebar}
         />
         <PageWrapper>
           <ContentArea>

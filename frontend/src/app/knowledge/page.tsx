@@ -9,7 +9,7 @@ import { useSidebar } from "@/hooks/use-sidebar";
 import { cn } from "@/lib/utils";
 
 export default function KnowledgePage() {
-  const { isCollapsed, toggleSidebar } = useSidebar();
+  const { isCollapsed, isMobileOpen, toggleSidebar, openMobileSidebar, closeMobileSidebar } = useSidebar();
 
   return (
     <div className="flex h-screen">
@@ -18,6 +18,8 @@ export default function KnowledgePage() {
         toggleSidebar={toggleSidebar}
         activeSection="knowledge"
         setActiveSection={() => {}}
+        isMobileOpen={isMobileOpen}
+        onMobileClose={closeMobileSidebar}
       />
       <div
         className={cn(
@@ -29,6 +31,7 @@ export default function KnowledgePage() {
           sectionTitle="Knowledge Base"
           sectionSubtitle="Document and knowledge management"
           showConnection
+          onMenuToggle={openMobileSidebar}
         />
         <PageWrapper>
           <ContentArea>

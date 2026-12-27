@@ -14,7 +14,7 @@ import { useSidebar } from "@/hooks/use-sidebar";
 import { cn } from "@/lib/utils";
 
 export default function ChatPage() {
-  const { isCollapsed, toggleSidebar } = useSidebar();
+  const { isCollapsed, isMobileOpen, toggleSidebar, openMobileSidebar, closeMobileSidebar } = useSidebar();
   const {
     conversations,
     activeConversation,
@@ -33,6 +33,8 @@ export default function ChatPage() {
         toggleSidebar={toggleSidebar}
         activeSection="chat"
         setActiveSection={() => {}}
+        isMobileOpen={isMobileOpen}
+        onMobileClose={closeMobileSidebar}
       />
       <div
         className={cn(
@@ -46,6 +48,7 @@ export default function ChatPage() {
           }
           sectionSubtitle="AI Workspace — Local chat interface"
           showConnection
+          onMenuToggle={openMobileSidebar}
         />
 
         <div className="flex-1 flex min-w-0">

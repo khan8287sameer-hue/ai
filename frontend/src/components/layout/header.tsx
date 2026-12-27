@@ -1,22 +1,33 @@
 "use client";
 
-import { PlugZap, Terminal } from "lucide-react";
+import { PlugZap, Terminal, Menu } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 interface HeaderProps {
   sectionTitle: string;
   sectionSubtitle?: string;
   showConnection?: boolean;
+  onMenuToggle?: () => void;
 }
 
 export function Header({
   sectionTitle,
   sectionSubtitle,
   showConnection = true,
+  onMenuToggle,
 }: HeaderProps) {
   return (
     <header className="h-16 border-b border-border bg-black-deep/95 backdrop-blur flex items-center justify-between px-6 z-40">
       <div className="flex items-center gap-4">
+        {onMenuToggle && (
+          <button
+            onClick={onMenuToggle}
+            className="flex items-center justify-center w-8 h-8 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-hover md:hidden"
+            aria-label="Open navigation"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
         <div className="flex flex-col">
           <h1 className="text-sm font-semibold text-text-primary">{sectionTitle}</h1>
           {sectionSubtitle && (
