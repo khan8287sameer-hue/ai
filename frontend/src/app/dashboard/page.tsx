@@ -10,15 +10,17 @@ import { RecentConversations } from "@/components/dashboard/recent-conversations
 import { ConnectionIndicator } from "@/components/common/connection-indicator";
 import { useSidebar } from "@/hooks/use-sidebar";
 import { useEffect, useState } from "react";
-import { getRuntimeStatus, RuntimeStatus } from "@/lib/api";
+import { getRuntimeStatus, getConversations, RuntimeStatus, Conversation } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export default function DashboardPage() {
   const { isCollapsed, isMobileOpen, toggleSidebar, openMobileSidebar, closeMobileSidebar } = useSidebar();
   const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus | null>(null);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [projectsCount, setProjectsCount] = useState(0);
 
   useEffect(() => {
-    let mounted = true;
+    const mounted = true;
     getRuntimeStatus()
       .then((status) => {
         if (mounted) setRuntimeStatus(status);
@@ -26,9 +28,14 @@ export default function DashboardPage() {
       .catch(() => {
         if (mounted) setRuntimeStatus(null);
       });
-    return () => {
-      mounted = false;
-    };
+
+    getConversations(undefined, false, 5, 0)
+      .then((res) => {
+        if (mounted) setConversations(res.conversations);
+      })
+      .catch(() => {
+        if (mounted) setConversations([]);
+      });
   }, []);
 
   return (
@@ -59,7 +66,7 @@ export default function DashboardPage() {
               <SystemOverview runtimeStatus={runtimeStatus} />
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <RecentActivity />
-                <RecentConversations />
+                <RecentConversations conversations={conversations} />
               </div>
             </div>
             <div className="lg:col-span-3 space-y-6">

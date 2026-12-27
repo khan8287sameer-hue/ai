@@ -19,6 +19,9 @@ import {
   Terminal,
   BarChart3,
   X,
+  MemoryStick,
+  Save,
+  Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { NavigationItem } from "@/types";
@@ -27,11 +30,12 @@ const NAVIGATION_ITEMS: NavigationItem[] = [
   { id: "dashboard", label: "Dashboard", icon: "LayoutDashboard", href: "/" },
   { id: "chat", label: "AI Workspace", icon: "MessageCircle", href: "/chat" },
   { id: "projects", label: "Projects", icon: "GitBranch", href: "/projects" },
-  { id: "agents", label: "Agents", icon: "Bot", href: "/agents" },
+  { id: "memory", label: "Memory", icon: "MemoryStick", href: "/memory" },
+  { id: "agents", label: "Agents", icon: "Bot", href: "/agents", comingSoon: true },
   { id: "models", label: "Models", icon: "Cpu", href: "/models" },
-  { id: "tools", label: "Tools", icon: "PlugZap", href: "/tools" },
-  { id: "skills", label: "Skills", icon: "BarChart3", href: "/skills" },
-  { id: "knowledge", label: "Knowledge Base", icon: "BookOpen", href: "/knowledge" },
+  { id: "tools", label: "Tools", icon: "PlugZap", href: "/tools", comingSoon: true },
+  { id: "skills", label: "Skills", icon: "BarChart3", href: "/skills", comingSoon: true },
+  { id: "knowledge", label: "Knowledge Base", icon: "BookOpen", href: "/knowledge", comingSoon: true },
   { id: "activity", label: "Activity Logs", icon: "Activity", href: "/activity" },
   { id: "settings", label: "Settings", icon: "Settings", href: "/settings" },
 ];
@@ -54,6 +58,9 @@ const ICON_MAP: Record<string, React.ElementType> = {
   MessageCircle,
   Terminal,
   BarChart3,
+  MemoryStick,
+  Save,
+  Search,
 };
 
 interface SidebarProps {
@@ -87,13 +94,9 @@ export function Sidebar({
       <aside
         className={cn(
           "fixed left-0 top-0 bottom-0 z-50 flex flex-col border-r border-border transition-all duration-300",
-          // Desktop: always visible
           "md:translate-x-0",
-          // Mobile: slide in/out
           isMobileOpen ? "translate-x-0" : "-translate-x-full",
-          // Desktop width
           isCollapsed ? "md:w-16" : "md:w-64",
-          // Mobile width when open
           isMobileOpen ? "w-64" : ""
         )}
       >

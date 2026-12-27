@@ -11,19 +11,27 @@ export interface NavigationItem {
 }
 
 export interface Conversation {
-  id: string;
+  id: number;
   title: string;
   snippet: string;
-  updatedAt: Date;
-  messageCount: number;
+  updated_at: string;
+  message_count: number;
+  project_id?: number | null;
+  model?: string;
+  archived_at?: string | null;
 }
 
 export interface Message {
-  id: string;
-  conversationId: string;
+  id: number;
+  conversation_id: number;
   role: "user" | "assistant" | "system";
   content: string;
-  createdAt: Date;
+  created_at: string;
+  updated_at?: string;
+  status?: "completed" | "streaming" | "stopped" | "error";
+  model?: string;
+  request_id?: string;
+  generation_metadata?: Record<string, unknown>;
   streaming?: boolean;
 }
 
@@ -66,6 +74,7 @@ export interface ActivityItem {
 }
 
 export interface ChatRequest {
+  request_id: string;
   model: string;
   messages: Array<{ role: string; content: string }>;
   temperature?: number;
@@ -85,4 +94,63 @@ export interface GenerationSettings {
   temperature: number;
   context_length: number;
   max_tokens: number;
+  top_p: number;
+  top_k: number;
+  repeat_penalty: number;
+  streaming_enabled: boolean;
+}
+
+export interface Project {
+  id: number;
+  name: string;
+  description: string;
+  instructions: string;
+  default_model: string;
+  generation_settings: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+  conversation_count?: number;
+}
+
+export interface ProjectFile {
+  id: number;
+  project_id: number;
+  original_filename: string;
+  stored_filename: string;
+  mime_type: string;
+  file_size: number;
+  checksum: string;
+  created_at: string;
+}
+
+export interface MemoryEntry {
+  id: number;
+  project_id: number | null;
+  category: string;
+  content: string;
+  source: string;
+  importance: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SettingItem {
+  key: string;
+  value: string;
+}
+
+export interface BackupInfo {
+  filename: string;
+  path: string;
+  size_bytes: number;
+  checksum: string;
+  created_at: string;
+}
+
+export interface SearchResult {
+  type: string;
+  id: number;
+  title?: string;
+  content?: string;
+  created_at?: string;
 }

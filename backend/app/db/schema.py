@@ -1,0 +1,202 @@
+"""SQLite schema definitions for elevyn.log.
+
+All tables use UTC timestamps (ISO 8601). Foreign keys are enforced.
+Schema versioning is handled via the schema_migrations table.
+"""
+
+# Schema version - increment on every schema change
+SCHEMA_VERSION = 1
+
+CREATE_TABLES = [
+    """
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS application_settings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        setting_key TEXT NOT NULL UNIQUE,
+        setting_value TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS projects (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        instructions TEXT DEFAULT '',
+        default_model TEXT DEFAULT 'qwen3.5:4b',
+        generation_settings TEXT DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS conversations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+        model TEXT NOT NULL DEFAULT 'qwen3.5:4b',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        archived_at TEXT,
+        message_count INTEGER NOT NULL DEFAULT 0
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system')),
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        status TEXT NOT NULL DEFAULT 'completed' CHECK (status IN ('completed', 'streaming', 'stopped', 'error')),
+        model TEXT,
+        request_id TEXT,
+        generation_metadata TEXT DEFAULT '{}'
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS project_files (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        original_filename TEXT NOT NULL,
+        stored_filename TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        file_size INTEGER NOT NULL,
+        checksum TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS memory_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+        category TEXT NOT NULL DEFAULT 'fact',
+        content TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'manual',
+        importance INTEGER NOT NULL DEFAULT 5 CHECK (importance >= 1 AND importance <= 10),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+]
+
+# Indexes for performance
+CREATE_INDEXES = [
+    "CREATE INDEX IF NOT EXISTS idx_conversations_project_id ON conversations(project_id)",
+    "CREATE INDEX IF NOT EXISTS idx_conversations_updated_at ON conversations(updated_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_conversations_archived_at ON conversations(archived_at)",
+    "CREATE INDEX IF NOT EXISTS idx_messages_conversation_id ON messages(conversation_id)",
+    "CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at ASC)",
+    "CREATE INDEX IF NOT EXISTS idx_messages_status ON messages(status)",
+    "CREATE INDEX IF NOT EXISTS idx_project_files_project_id ON project_files(project_id)",
+    "CREATE INDEX IF NOT EXISTS idx_memory_entries_project_id ON memory_entries(project_id)",
+    "CREATE INDEX IF NOT EXISTS idx_memory_entries_category ON memory_entries(category)",
+    "CREATE INDEX IF NOT EXISTS idx_memory_entries_importance ON memory_entries(importance DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_application_settings_key ON application_settings(setting_key)",
+]
+
+# FTS5 virtual tables for search
+FTS_TABLES = [
+    """
+    CREATE VIRTUAL TABLE IF NOT EXISTS conversations_fts USING fts5(
+        title,
+        content=conversations,
+        content_rowid=id
+    )
+    """,
+    """
+    CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+        content,
+        content=messages,
+        content_rowid=id
+    )
+    """,
+    """
+    CREATE VIRTUAL TABLE IF NOT EXISTS projects_fts USING fts5(
+        name,
+        description,
+        content=projects,
+        content_rowid=id
+    )
+    """,
+    """
+    CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
+        content,
+        content=memory_entries,
+        content_rowid=id
+    )
+    """,
+]
+
+# FTS triggers to keep virtual tables in sync
+FTS_TRIGGERS = [
+    """
+    CREATE TRIGGER IF NOT EXISTS conversations_ai AFTER INSERT ON conversations BEGIN
+        INSERT INTO conversations_fts(rowid, title) VALUES (new.id, new.title);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS conversations_ad AFTER DELETE ON conversations BEGIN
+        INSERT INTO conversations_fts(conversations_fts, rowid, title) VALUES ('delete', old.id, old.title);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS conversations_au AFTER UPDATE ON conversations BEGIN
+        INSERT INTO conversations_fts(conversations_fts, rowid, title) VALUES ('delete', old.id, old.title);
+        INSERT INTO conversations_fts(rowid, title) VALUES (new.id, new.title);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS messages_ai AFTER INSERT ON messages BEGIN
+        INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS messages_ad AFTER DELETE ON messages BEGIN
+        INSERT INTO messages_fts(messages_fts, rowid, content) VALUES ('delete', old.id, old.content);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS projects_ai AFTER INSERT ON projects BEGIN
+        INSERT INTO projects_fts(rowid, name, description) VALUES (new.id, new.name, new.description);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS projects_ad AFTER DELETE ON projects BEGIN
+        INSERT INTO projects_fts(projects_fts, rowid, name, description) VALUES ('delete', old.id, old.name, old.description);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS memory_ai AFTER INSERT ON memory_entries BEGIN
+        INSERT INTO memory_fts(rowid, content) VALUES (new.id, new.content);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS memory_ad AFTER DELETE ON memory_entries BEGIN
+        INSERT INTO memory_fts(memory_fts, rowid, content) VALUES ('delete', old.id, old.content);
+    END
+    """,
+]
+
+INSERT_DEFAULT_SETTINGS = [
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('default_model', 'qwen3.5:4b')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('temperature', '0.7')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('context_length', '4096')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('max_tokens', '2048')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('top_p', '0.9')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('top_k', '40')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('repeat_penalty', '1.1')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('streaming_enabled', 'true')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('memory_retrieval_enabled', 'true')",
+]
+
+INSERT_SCHEMA_VERSION = [
+    "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (1, 'initial_schema')",
+]

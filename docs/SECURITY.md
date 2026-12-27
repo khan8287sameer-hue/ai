@@ -39,7 +39,7 @@ the project directory unless the user explicitly configures it to.
     arbitrary URL, preventing SSRF (Server-Side Request Forgery) and
     arbitrary external endpoint access.
 12. **CORS restricted to local frontend.** CORS allows only
-    `http://127.0.0.1:8000`. No wildcard origins (`*`) are permitted.
+    `http://localhost:3000`. No wildcard origins (`*`) are permitted.
 13. **No model auto-download.** The backend does not automatically pull or
     download models. Users must explicitly install models via the Ollama CLI.
 14. **No model auto-unload.** Models loaded into Ollama remain until the user
@@ -51,6 +51,22 @@ the project directory unless the user explicitly configures it to.
 17. **Request validation.** Chat requests validate model name, message
     structure, temperature (0–2), context length (128–131072), and max tokens
     (1–8192).
+
+## Phase 3 security (persistent workspace)
+
+18. **SQLite database local-only.** Database file is `data/elevyn.db`,
+    never synchronized outside the machine.
+19. **File upload restrictions.** Only specific file extensions allowed
+    (.txt, .md, .pdf, .docx, .csv, .json, .py, .js, .ts, .tsx, .html, .css).
+    Max file size: 10 MB. No arbitrary filesystem access.
+20. **No execution of uploaded files.** Uploaded files are stored as data,
+    never executed or interpreted as system instructions.
+21. **Path traversal prevention.** Safe internal filenames generated with
+    hash-based uniqueness. No user-controlled paths in file operations.
+22. **Project isolation.** Database queries enforce project boundaries — one
+    project's memory or files cannot leak into another project's context.
+23. **Backup safety.** Backups validated before restore. No overwrite without
+    confirmation. Backups stored locally only.
 
 ## Future execution approval model
 

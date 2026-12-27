@@ -41,7 +41,7 @@ export function MessageBubble({ message }: MessageBubbleProps) {
             isUser ? "text-black-deep/60" : "text-text-muted"
           )}
         >
-          {new Date(message.createdAt).toLocaleTimeString([], {
+          {new Date(message.created_at).toLocaleTimeString([], {
             hour: "2-digit",
             minute: "2-digit",
           })}

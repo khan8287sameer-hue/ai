@@ -18,9 +18,6 @@ import { cn } from "@/lib/utils";
 export default function ChatPage() {
   const { isCollapsed, isMobileOpen, toggleSidebar, openMobileSidebar, closeMobileSidebar } = useSidebar();
   const {
-    conversations,
-    activeConversation,
-    activeConversationId,
     messages,
     isTyping,
     streamError,
@@ -28,11 +25,13 @@ export default function ChatPage() {
     newConversation,
     sendMessage,
     stop,
+    clearError,
   } = useConversation();
 
   const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus | null>(null);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [selectedModel, setSelectedModel] = useState<string>("qwen3.5:4b");
+  const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -62,6 +61,10 @@ export default function ChatPage() {
     ? selectedModel
     : availableModels[0] || "qwen3.5:4b";
 
+  const handleSend = (content: string) => {
+    sendMessage(content, effectiveModel);
+  };
+
   return (
     <div className="flex h-screen">
       <Sidebar
@@ -79,21 +82,22 @@ export default function ChatPage() {
         )}
       >
         <Header
-          sectionTitle={
-            activeConversation?.title || "New Conversation"
-          }
+          sectionTitle={activeConversationId !== null ? "Conversation" : "New Conversation"}
           sectionSubtitle="AI Workspace — Local chat interface"
           showConnection
           onMenuToggle={openMobileSidebar}
         />
 
         <div className="flex-1 flex min-w-0">
-          {/* Conversation sidebar (always visible in chat view) */}
+          {/* Conversation sidebar */}
           <div className="hidden lg:flex flex-col border-r border-border bg-graphite/50 w-80">
             <ConversationSidebar
-              conversations={conversations}
-              activeId={activeConversationId || null}
-              onSelect={selectConversation}
+              conversations={[]}
+              activeId={activeConversationId !== null ? String(activeConversationId) : null}
+              onSelect={(id: string) => {
+                const convId = Number(id);
+                selectConversation(convId, []);
+              }}
               onNew={newConversation}
             />
           </div>
@@ -109,13 +113,13 @@ export default function ChatPage() {
                   onStop={stop}
                 />
                 <MessageComposer
-                  onSend={(content) => sendMessage(content, effectiveModel)}
+                  onSend={handleSend}
                   isDisabled={!modelIsAvailable || !availableModels.length}
                 />
               </div>
             </ContentArea>
 
-            {/* Model selector panel (right side, collapsible) */}
+            {/* Model selector panel */}
             <div className="hidden lg:flex flex-col w-72 border-l border-border bg-black-deep">
               <ModelSelector
                 availableModels={availableModels}

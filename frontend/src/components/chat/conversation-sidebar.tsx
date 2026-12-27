@@ -4,9 +4,10 @@ import { Plus, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import type { Conversation } from "@/lib/api";
 
 interface ConversationSidebarProps {
-  conversations: { id: string; title: string; updatedAt: Date; messageCount: number }[];
+  conversations: Conversation[];
   activeId: string | null;
   onSelect: (id: string) => void;
   onNew: () => void;
@@ -49,10 +50,10 @@ export function ConversationSidebar({
           conversations.map((conv) => (
             <button
               key={conv.id}
-              onClick={() => onSelect(conv.id)}
+              onClick={() => onSelect(String(conv.id))}
               className={cn(
                 "flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
-                activeId === conv.id
+                activeId === String(conv.id)
                   ? "bg-neon-green/10 text-neon-green border-l-2 border-neon-green"
                   : "text-text-secondary hover:text-text-primary hover:bg-surface-hover"
               )}
@@ -65,11 +66,11 @@ export function ConversationSidebar({
                   {conv.title}
                 </p>
                 <p className="text-xs text-text-muted truncate">
-                  {conv.messageCount} messages
+                  {conv.message_count} messages
                 </p>
               </div>
               <span className="text-[10px] font-mono text-text-muted">
-                {new Date(conv.updatedAt).toLocaleTimeString([], {
+                {new Date(conv.updated_at).toLocaleTimeString([], {
                   hour: "2-digit",
                   minute: "2-digit",
                 })}
