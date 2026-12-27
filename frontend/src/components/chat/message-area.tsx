@@ -1,21 +1,24 @@
 "use client";
 
-import { MessageCircle, AlertCircle, Loader2 } from "lucide-react";
+import { MessageCircle, AlertCircle, Loader2, StopCircle } from "lucide-react";
 import { MessageBubble } from "@/components/chat/message-bubble";
+import { Button } from "@/components/ui/button";
 import type { Message } from "@/types";
 
 interface MessageAreaProps {
   messages: Message[];
   isTyping: boolean;
-  error: string | null;
+  streamError: string | null;
+  onStop: () => void;
 }
 
 export function MessageArea({
   messages,
   isTyping,
-  error,
+  streamError,
+  onStop,
 }: MessageAreaProps) {
-  if (messages.length === 0 && !isTyping && !error) {
+  if (messages.length === 0 && !isTyping && !streamError) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-center px-8">
         <div className="w-16 h-16 rounded-lg bg-surface border border-border flex items-center justify-center mb-6">
@@ -25,8 +28,7 @@ export function MessageArea({
           Start a conversation
         </h3>
         <p className="text-text-muted max-w-sm">
-          Type your first message below. The AI runtime is not yet connected —
-          your messages will be stored locally until Phase 2 integration.
+          Type your first message below to chat with your local AI model.
         </p>
       </div>
     );
@@ -34,15 +36,23 @@ export function MessageArea({
 
   return (
     <div className="flex-1 overflow-y-auto p-4 space-y-4">
-      {error && (
+      {streamError && (
         <div className="flex items-center gap-3 p-4 rounded-lg border border-ef4444/30 bg-ef4444/10">
           <AlertCircle className="w-5 h-5 text-ef4444" />
           <div>
-            <p className="text-sm text-text-primary">{error}</p>
+            <p className="text-sm text-text-primary">{streamError}</p>
             <p className="text-xs text-text-muted">
-              Runtime connection will be available in Phase 2.
+              Check that Ollama is running and the model is installed.
             </p>
           </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {}}
+            disabled
+          >
+            Retry
+          </Button>
         </div>
       )}
 
@@ -59,8 +69,16 @@ export function MessageArea({
             </div>
             <div className="mt-2 flex items-center gap-1 text-text-secondary font-mono text-sm">
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Thinking...</span>
+              <span>Generating...</span>
             </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onStop}
+              className="ml-auto"
+            >
+              <StopCircle className="w-4 h-4 text-text-muted" />
+            </Button>
           </div>
         </div>
       )}

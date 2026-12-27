@@ -24,6 +24,7 @@ export interface Message {
   role: "user" | "assistant" | "system";
   content: string;
   createdAt: Date;
+  streaming?: boolean;
 }
 
 export interface ModelInfo {
@@ -32,6 +33,11 @@ export interface ModelInfo {
   provider: string;
   status: "installed" | "connected" | "disconnected" | "unavailable";
   contextWindow?: number;
+  size?: number;
+  family?: string;
+  parameterSize?: string;
+  quantization?: string;
+  running?: boolean;
 }
 
 export interface SystemStatus {
@@ -57,4 +63,26 @@ export interface ActivityItem {
   target: string;
   timestamp: Date;
   status: "success" | "warning" | "error" | "info";
+}
+
+export interface ChatRequest {
+  model: string;
+  messages: Array<{ role: string; content: string }>;
+  temperature?: number;
+  context_length?: number;
+  max_tokens?: number;
+  stream?: boolean;
+}
+
+export interface RuntimeStatus {
+  ollama_connected: boolean;
+  ollama_url: string;
+  current_model: string | null;
+  active_models: string[];
+}
+
+export interface GenerationSettings {
+  temperature: number;
+  context_length: number;
+  max_tokens: number;
 }

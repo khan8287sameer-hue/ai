@@ -2,6 +2,11 @@
 
 import { useCallback, useState } from "react";
 import type { Conversation, Message } from "@/types";
+import {
+  sendChatMessage,
+  stopGeneration,
+  ChatStreamEvent,
+} from "@/lib/api";
 
 const initialDate = new Date();
 
@@ -32,16 +37,18 @@ export function useConversation() {
       conversationId: "conv-1",
       role: "assistant",
       content:
-        "System initialized. Phase 1 frontend shell is active. Ollama runtime is not yet connected. How can I help you today?",
+        "System initialized. Ollama runtime integration is active. Type a message to start a conversation with the local AI model.",
       createdAt: new Date(initialDate.getTime() - 3600000),
     },
   ]);
 
   const [isTyping, setIsTyping] = useState(false);
+  const [streamError, setStreamError] = useState<string | null>(null);
 
   const selectConversation = useCallback((id: string) => {
     setActiveConversationId(id);
     setIsTyping(false);
+    setStreamError(null);
   }, []);
 
   const newConversation = useCallback(() => {
@@ -57,11 +64,12 @@ export function useConversation() {
     setActiveConversationId(id);
     setMessages([]);
     setIsTyping(false);
+    setStreamError(null);
   }, []);
 
   const sendMessage = useCallback(
-    (content: string) => {
-      if (!content.trim() || !activeConversationId) return;
+    async (content: string, model: string) => {
+      if (!content.trim() || !activeConversationId || isTyping) return;
 
       const userMessage: Message = {
         id: `msg-${Date.now()}`,
@@ -87,15 +95,89 @@ export function useConversation() {
       );
 
       setIsTyping(true);
+      setStreamError(null);
 
-      setTimeout(() => {
+      // Create assistant message placeholder for streaming
+      const assistantId = `msg-${Date.now()}-2`;
+      const assistantMessage: Message = {
+        id: assistantId,
+        conversationId: activeConversationId,
+        role: "assistant",
+        content: "",
+        createdAt: new Date(),
+        streaming: true,
+      };
+
+      setMessages((prev) => [...prev, assistantMessage]);
+
+      let accumulatedContent = "";
+
+      try {
+        await sendChatMessage(
+          {
+            model,
+            messages: [
+              ...messages.map((m) => ({ role: m.role, content: m.content })),
+              { role: "user", content: content.trim() },
+            ],
+            temperature: 0.7,
+            context_length: 4096,
+            max_tokens: 2048,
+            stream: true,
+          },
+          (event: ChatStreamEvent) => {
+            accumulatedContent += event.content || "";
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? { ...m, content: accumulatedContent }
+                  : m
+              )
+            );
+          },
+          () => {
+            setIsTyping(false);
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId ? { ...m, streaming: false } : m
+              )
+            );
+            setConversations((prev) =>
+              prev.map((c) =>
+                c.id === activeConversationId
+                  ? { ...c, messageCount: c.messageCount + 1 }
+                  : c
+              )
+            );
+          },
+          (error: string) => {
+            setStreamError(error);
+            setIsTyping(false);
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId ? { ...m, streaming: false } : m
+              )
+            );
+          }
+        );
+      } catch (err) {
+        setStreamError(
+          err instanceof Error ? err.message : "Unknown error"
+        );
         setIsTyping(false);
-      }, 1500);
-
-      return userMessage;
+      }
     },
-    [activeConversationId]
+    [activeConversationId, isTyping, messages]
   );
+
+  const stop = useCallback(() => {
+    if (!isTyping) return;
+    stopGeneration().catch(() => {
+      // Ignore stop errors
+    });
+    setIsTyping(false);
+    setStreamError(null);
+  }, [isTyping]);
 
   const activeConversation = conversations.find(
     (c) => c.id === activeConversationId
@@ -107,8 +189,10 @@ export function useConversation() {
     activeConversationId,
     messages,
     isTyping,
+    streamError,
     selectConversation,
     newConversation,
     sendMessage,
+    stop,
   };
 }

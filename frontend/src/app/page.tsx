@@ -9,10 +9,27 @@ import { QuickActions } from "@/components/dashboard/quick-actions";
 import { RecentConversations } from "@/components/dashboard/recent-conversations";
 import { ConnectionIndicator } from "@/components/common/connection-indicator";
 import { useSidebar } from "@/hooks/use-sidebar";
+import { useEffect, useState } from "react";
+import { getRuntimeStatus, RuntimeStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export default function HomePage() {
   const { isCollapsed, isMobileOpen, toggleSidebar, openMobileSidebar, closeMobileSidebar } = useSidebar();
+  const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    getRuntimeStatus()
+      .then((status) => {
+        if (mounted) setRuntimeStatus(status);
+      })
+      .catch(() => {
+        if (mounted) setRuntimeStatus(null);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   return (
     <div className="flex h-screen">
@@ -39,7 +56,7 @@ export default function HomePage() {
         <PageWrapper>
           <ContentArea className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-9 space-y-6">
-              <SystemOverview />
+              <SystemOverview runtimeStatus={runtimeStatus} />
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <RecentActivity />
                 <RecentConversations />
@@ -51,7 +68,10 @@ export default function HomePage() {
                 <h3 className="text-sm font-semibold text-text-primary mb-4">
                   Connection Status
                 </h3>
-                <ConnectionIndicator />
+                <ConnectionIndicator
+                  ollamaConnected={runtimeStatus?.ollama_connected ?? false}
+                  currentModel={runtimeStatus?.current_model ?? null}
+                />
               </div>
             </div>
           </ContentArea>

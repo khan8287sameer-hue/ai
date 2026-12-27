@@ -32,6 +32,26 @@ the project directory unless the user explicitly configures it to.
 10. **No external CDNs, scripts or fonts.** The frontend loads zero resources
     from external origins. All assets are local.
 
+## Ollama-specific security (Phase 2)
+
+11. **Ollama base URL fixed to localhost:11434.** The backend hardcodes the
+    Ollama base URL to `http://127.0.0.1:11434`. Clients cannot supply an
+    arbitrary URL, preventing SSRF (Server-Side Request Forgery) and
+    arbitrary external endpoint access.
+12. **CORS restricted to local frontend.** CORS allows only
+    `http://127.0.0.1:8000`. No wildcard origins (`*`) are permitted.
+13. **No model auto-download.** The backend does not automatically pull or
+    download models. Users must explicitly install models via the Ollama CLI.
+14. **No model auto-unload.** Models loaded into Ollama remain until the user
+    or Ollama unloads them.
+15. **No shell execution from model responses.** The backend never executes
+    shell commands based on model output.
+16. **No stack trace leakage.** All exceptions are caught and returned as
+    generic JSON error responses without internal details.
+17. **Request validation.** Chat requests validate model name, message
+    structure, temperature (0–2), context length (128–131072), and max tokens
+    (1–8192).
+
 ## Future execution approval model
 
 When tool execution is introduced (post-Phase 0), it will follow:

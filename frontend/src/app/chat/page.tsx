@@ -11,6 +11,8 @@ import {
 } from "@/components/chat";
 import { useConversation } from "@/hooks/use-conversation";
 import { useSidebar } from "@/hooks/use-sidebar";
+import { useEffect, useState } from "react";
+import { getRuntimeStatus, getModels, RuntimeStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export default function ChatPage() {
@@ -21,10 +23,44 @@ export default function ChatPage() {
     activeConversationId,
     messages,
     isTyping,
+    streamError,
     selectConversation,
     newConversation,
     sendMessage,
+    stop,
   } = useConversation();
+
+  const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus | null>(null);
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [selectedModel, setSelectedModel] = useState<string>("qwen3.5:4b");
+
+  useEffect(() => {
+    let mounted = true;
+    getRuntimeStatus()
+      .then((status) => {
+        if (mounted) setRuntimeStatus(status);
+      })
+      .catch(() => {
+        if (mounted) setRuntimeStatus(null);
+      });
+
+    getModels()
+      .then((res) => {
+        if (mounted) setAvailableModels(res.models.map((m) => m.name));
+      })
+      .catch(() => {
+        if (mounted) setAvailableModels([]);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const modelIsAvailable = availableModels.includes(selectedModel);
+  const effectiveModel = modelIsAvailable && selectedModel
+    ? selectedModel
+    : availableModels[0] || "qwen3.5:4b";
 
   return (
     <div className="flex h-screen">
@@ -69,22 +105,24 @@ export default function ChatPage() {
                 <MessageArea
                   messages={messages}
                   isTyping={isTyping}
-                  error={
-                    !activeConversationId
-                      ? null
-                      : "AI runtime not connected. Messages are stored locally. Phase 2 will enable Ollama integration."
-                  }
+                  streamError={streamError}
+                  onStop={stop}
                 />
                 <MessageComposer
-                  onSend={sendMessage}
-                  isDisabled={false}
+                  onSend={(content) => sendMessage(content, effectiveModel)}
+                  isDisabled={!modelIsAvailable || !availableModels.length}
                 />
               </div>
             </ContentArea>
 
             {/* Model selector panel (right side, collapsible) */}
             <div className="hidden lg:flex flex-col w-72 border-l border-border bg-black-deep">
-              <ModelSelector />
+              <ModelSelector
+                availableModels={availableModels}
+                selectedModel={selectedModel}
+                runtimeConnected={runtimeStatus?.ollama_connected ?? false}
+                onModelChange={setSelectedModel}
+              />
             </div>
           </PageWrapper>
         </div>
