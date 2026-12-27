@@ -12,6 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.agents import router as agents_router
 from app.api.backup import router as backup_router
 from app.api.chat import router as chat_router
 from app.api.conversations import router as conversations_router
@@ -68,6 +69,9 @@ app.include_router(chat_router, prefix="/api")
 
 # Conversation management
 app.include_router(conversations_router, prefix="/api")
+
+# Agent management
+app.include_router(agents_router, prefix="/api")
 
 # Project management
 app.include_router(projects_router, prefix="/api")

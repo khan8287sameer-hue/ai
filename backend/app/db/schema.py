@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 CREATE_TABLES = [
     """
@@ -85,6 +85,34 @@ CREATE_TABLES = [
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS agents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        instructions TEXT DEFAULT '',
+        model TEXT NOT NULL DEFAULT 'qwen3.5:4b',
+        system_prompt TEXT DEFAULT '',
+        allowed_tools TEXT DEFAULT '[]',
+        is_enabled INTEGER NOT NULL DEFAULT 1,
+        is_active INTEGER NOT NULL DEFAULT 0,
+        permission_profile TEXT DEFAULT 'restricted',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS agent_activity (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        agent_id INTEGER NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+        action TEXT NOT NULL,
+        input_data TEXT DEFAULT '{}',
+        output_data TEXT DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'error')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        completed_at TEXT
+    )
+    """,
 ]
 
 # Indexes for performance
@@ -100,6 +128,11 @@ CREATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_memory_entries_category ON memory_entries(category)",
     "CREATE INDEX IF NOT EXISTS idx_memory_entries_importance ON memory_entries(importance DESC)",
     "CREATE INDEX IF NOT EXISTS idx_application_settings_key ON application_settings(setting_key)",
+    "CREATE INDEX IF NOT EXISTS idx_agents_model ON agents(model)",
+    "CREATE INDEX IF NOT EXISTS idx_agents_enabled ON agents(is_enabled)",
+    "CREATE INDEX IF NOT EXISTS idx_agent_activity_agent_id ON agent_activity(agent_id)",
+    "CREATE INDEX IF NOT EXISTS idx_agent_activity_status ON agent_activity(status)",
+    "CREATE INDEX IF NOT EXISTS idx_agent_activity_created_at ON agent_activity(created_at DESC)",
 ]
 
 # FTS5 virtual tables for search

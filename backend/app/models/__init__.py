@@ -13,6 +13,11 @@ from app.models.ai import (
 from app.models.database import (
     BackupInfo,
     BackupListResponse,
+    AgentActivityResponse,
+    AgentCreate,
+    AgentListResponse,
+    AgentResponse,
+    AgentUpdate,
     ConversationCreate,
     ConversationListResponse,
     ConversationResponse,
@@ -49,6 +54,11 @@ __all__ = [
     "RuntimeStatusResponse",
     "StopRequest",
     # Database models
+    "AgentActivityResponse",
+    "AgentCreate",
+    "AgentListResponse",
+    "AgentResponse",
+    "AgentUpdate",
     "ConversationCreate",
     "ConversationListResponse",
     "ConversationResponse",

@@ -189,6 +189,64 @@ class SettingsResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Agent models
+# ---------------------------------------------------------------------------
+
+class AgentBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = ""
+    instructions: Optional[str] = ""
+    model: Optional[str] = "qwen3.5:4b"
+    system_prompt: Optional[str] = ""
+    allowed_tools: Optional[List[str]] = Field(default_factory=list)
+    is_enabled: Optional[bool] = True
+    permission_profile: Optional[str] = "restricted"
+
+
+class AgentCreate(AgentBase):
+    pass
+
+
+class AgentUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    description: Optional[str] = None
+    instructions: Optional[str] = None
+    model: Optional[str] = None
+    system_prompt: Optional[str] = None
+    allowed_tools: Optional[List[str]] = None
+    is_enabled: Optional[bool] = None
+    is_active: Optional[bool] = None
+    permission_profile: Optional[str] = None
+
+
+class AgentResponse(AgentBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    is_active: bool = False
+    created_at: datetime
+    updated_at: datetime
+
+
+class AgentListResponse(BaseModel):
+    agents: List[AgentResponse]
+    total: int
+
+
+class AgentActivityResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    agent_id: int
+    action: str
+    input_data: Dict[str, Any]
+    output_data: Dict[str, Any]
+    status: str
+    created_at: datetime
+    completed_at: Optional[datetime] = None
+
+
+# ---------------------------------------------------------------------------
 # Backup models
 # ---------------------------------------------------------------------------
 

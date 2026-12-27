@@ -90,6 +90,21 @@ export interface Project {
   conversation_count?: number;
 }
 
+export interface Agent {
+  id: number;
+  name: string;
+  description: string;
+  instructions: string;
+  model: string;
+  system_prompt: string;
+  allowed_tools: string[];
+  is_enabled: boolean;
+  is_active: boolean;
+  permission_profile: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ProjectCreate {
   name: string;
   description?: string;
@@ -275,6 +290,52 @@ export async function updateConversation(
 
 export async function deleteConversation(id: number): Promise<void> {
   return fetchJson<void>(`/api/conversations/${id}`, {
+    method: "DELETE",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Agents
+// ---------------------------------------------------------------------------
+
+export async function getAgents(): Promise<{ agents: Agent[]; total: number }> {
+  return fetchJson<{ agents: Agent[]; total: number }>("/api/agents");
+}
+
+export async function createAgent(data: {
+  name: string;
+  description?: string;
+  instructions?: string;
+  model?: string;
+}): Promise<Agent> {
+  return fetchJson<Agent>("/api/agents", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateAgent(
+  id: number,
+  data: {
+    name?: string;
+    description?: string;
+    instructions?: string;
+    model?: string;
+    system_prompt?: string;
+    allowed_tools?: string[];
+    is_enabled?: boolean;
+    is_active?: boolean;
+    permission_profile?: string;
+  }
+): Promise<Agent> {
+  return fetchJson<Agent>(`/api/agents/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteAgent(id: number): Promise<void> {
+  return fetchJson<void>(`/api/agents/${id}`, {
     method: "DELETE",
   });
 }

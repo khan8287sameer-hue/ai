@@ -905,3 +905,233 @@ def close_connection() -> None:
     """Close thread-local connection."""
     from app.db.session import close_connection as _cc
     _cc()
+
+
+# ---------------------------------------------------------------------------
+# Agents
+# ---------------------------------------------------------------------------
+
+def create_agent(
+    name: str,
+    description: str = "",
+    instructions: str = "",
+    model: str = "qwen3.5:4b",
+    system_prompt: str = "",
+    allowed_tools: Optional[List[str]] = None,
+    permission_profile: str = "restricted",
+) -> dict:
+    """Create a new agent."""
+    if allowed_tools is None:
+        allowed_tools = []
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO agents
+            (name, description, instructions, model, system_prompt, allowed_tools, permission_profile, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+            """,
+            (
+                name,
+                description,
+                instructions,
+                model,
+                system_prompt,
+                json.dumps(allowed_tools),
+                permission_profile,
+            ),
+        )
+        agent_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM agents WHERE id = ?", (agent_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def get_agent(agent_id: int) -> Optional[dict]:
+    """Get an agent by ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM agents WHERE id = ?", (agent_id,)
+    ).fetchone()
+    if row:
+        result = _row_to_dict(row)
+        result["allowed_tools"] = json.loads(result.get("allowed_tools", "[]"))
+        return result
+    return None
+
+
+def list_agents() -> List[dict]:
+    """List all agents ordered by updated_at DESC."""
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM agents ORDER BY updated_at DESC"
+    ).fetchall()
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        result["allowed_tools"] = json.loads(result.get("allowed_tools", "[]"))
+        results.append(result)
+    return results
+
+
+def update_agent(
+    agent_id: int,
+    name: Optional[str] = None,
+    description: Optional[str] = None,
+    instructions: Optional[str] = None,
+    model: Optional[str] = None,
+    system_prompt: Optional[str] = None,
+    allowed_tools: Optional[List[str]] = None,
+    is_enabled: Optional[bool] = None,
+    is_active: Optional[bool] = None,
+    permission_profile: Optional[str] = None,
+) -> Optional[dict]:
+    """Update an agent."""
+    updates = []
+    params: List[Any] = []
+    if name is not None:
+        updates.append("name = ?")
+        params.append(name)
+    if description is not None:
+        updates.append("description = ?")
+        params.append(description)
+    if instructions is not None:
+        updates.append("instructions = ?")
+        params.append(instructions)
+    if model is not None:
+        updates.append("model = ?")
+        params.append(model)
+    if system_prompt is not None:
+        updates.append("system_prompt = ?")
+        params.append(system_prompt)
+    if allowed_tools is not None:
+        updates.append("allowed_tools = ?")
+        params.append(json.dumps(allowed_tools))
+    if is_enabled is not None:
+        updates.append("is_enabled = ?")
+        params.append(1 if is_enabled else 0)
+    if is_active is not None:
+        updates.append("is_active = ?")
+        params.append(1 if is_active else 0)
+    if permission_profile is not None:
+        updates.append("permission_profile = ?")
+        params.append(permission_profile)
+    if not updates:
+        return get_agent(agent_id)
+    updates.append("updated_at = datetime('now')")
+    params.append(agent_id)
+
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE agents SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_agent(agent_id)
+
+
+def delete_agent(agent_id: int) -> bool:
+    """Delete an agent."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id FROM agents WHERE id = ?", (agent_id,)
+    ).fetchone()
+    if not row:
+        return False
+
+    with transaction() as conn:
+        conn.execute(
+            "DELETE FROM agent_activity WHERE agent_id = ?", (agent_id,)
+        )
+        conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
+    return True
+
+
+def log_agent_activity(
+    agent_id: int,
+    action: str,
+    input_data: Optional[Dict[str, Any]] = None,
+    output_data: Optional[Dict[str, Any]] = None,
+    status: str = "pending",
+) -> dict:
+    """Log an agent activity."""
+    if input_data is None:
+        input_data = {}
+    if output_data is None:
+        output_data = {}
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO agent_activity
+            (agent_id, action, input_data, output_data, status, created_at)
+            VALUES (?, ?, ?, ?, ?, datetime('now'))
+            """,
+            (agent_id, action, json.dumps(input_data), json.dumps(output_data), status),
+        )
+        activity_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM agent_activity WHERE id = ?", (activity_id,)
+        ).fetchone()
+        result = _row_to_dict(row)
+        result["input_data"] = json.loads(result.get("input_data", "{}"))
+        result["output_data"] = json.loads(result.get("output_data", "{}"))
+        return result
+
+
+def complete_agent_activity(
+    activity_id: int,
+    output_data: Optional[Dict[str, Any]] = None,
+    status: str = "completed",
+) -> Optional[dict]:
+    """Complete an agent activity with results."""
+    if output_data is None:
+        output_data = {}
+    with transaction() as conn:
+        conn.execute(
+            """
+            UPDATE agent_activity
+            SET output_data = ?, status = ?, completed_at = datetime('now')
+            WHERE id = ?
+            """,
+            (json.dumps(output_data), status, activity_id),
+        )
+        row = conn.execute(
+            "SELECT * FROM agent_activity WHERE id = ?", (activity_id,)
+        ).fetchone()
+        if row:
+            result = _row_to_dict(row)
+            result["input_data"] = json.loads(result.get("input_data", "{}"))
+            result["output_data"] = json.loads(result.get("output_data", "{}"))
+            return result
+        return None
+
+
+def list_agent_activity(
+    agent_id: Optional[int] = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> List[dict]:
+    """List agent activity logs."""
+    conditions = []
+    params: List[Any] = []
+    if agent_id is not None:
+        conditions.append("agent_id = ?")
+        params.append(agent_id)
+    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    params.extend([limit, offset])
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT * FROM agent_activity
+        WHERE {where_clause}
+        ORDER BY created_at DESC
+        LIMIT ? OFFSET ?
+        """,
+        params,
+    ).fetchall()
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        result["input_data"] = json.loads(result.get("input_data", "{}"))
+        result["output_data"] = json.loads(result.get("output_data", "{}"))
+        results.append(result)
+    return results
