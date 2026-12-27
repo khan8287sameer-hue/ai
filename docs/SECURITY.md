@@ -1,0 +1,50 @@
+# Security foundation — elevyn.log
+
+## Core principle: local-first, local-only
+
+elevyn.log is designed to run entirely on the user's machine. Nothing leaves
+the project directory unless the user explicitly configures it to.
+
+## Rules
+
+1. **Bind backend to 127.0.0.1 only.** The FastAPI/Uvicorn backend listens on
+   the loopback interface. It is never bound to 0.0.0.0 or a LAN address.
+2. **No LAN or public exposure.** No port forwarding, no UPnP, no tunneling
+   (ngrok/cloudflare), no public DNS. Backend and frontend talk over localhost.
+3. **No arbitrary shell execution.** The backend must never execute shell
+   commands on behalf of an AI model or any untrusted input.
+4. **No unrestricted OS access for AI models.** Models cannot read/write the
+   filesystem, environment, network, or subprocesses outside a strict, explicit
+   allowlist.
+5. **No external network access by default.** Outbound network calls are denied
+   unless explicitly permitted for a configured, user-trusted endpoint
+   (e.g. a local Ollama instance).
+6. **No secrets in Git.** `.env` is gitignored; only `.env.example` is
+   committed, with no real credentials. API keys and tokens never enter the
+   repository.
+7. **User data stays in the project directory.** Databases, workspace files,
+   and logs live under `data/`, `workspace/`, and `logs/` inside the project.
+8. **Backend enforces future permissions.** Every future capability (file
+   access, tool use, model calls) is gated by an explicit permission check in
+   the backend — never assumed from the frontend.
+9. **No analytics or tracking.** No telemetry, no usage reporting, no
+   phone-home behavior of any kind.
+10. **No external CDNs, scripts or fonts.** The frontend loads zero resources
+    from external origins. All assets are local.
+
+## Future execution approval model
+
+When tool execution is introduced (post-Phase 0), it will follow:
+
+- **Deny by default.** No tool runs unless approved.
+- **Explicit allowlist.** Each tool name, path pattern, and argument schema is
+  pre-registered.
+- **User approval.** Every execution requires an explicit, logged user
+  confirmation (no silent auto-approval).
+- **Audit log.** All approved/denied attempts are written to `logs/`.
+
+## Non-goals of Phase 0
+
+Ollama integration, tool execution, terminal access, agents, RAG, and network
+research are explicitly deferred. Nothing here connects to an AI model or
+executes code.
