@@ -75,6 +75,9 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     """Request for POST /api/chat."""
 
+    request_id: str = Field(
+        ..., description="Unique request id for stop correlation"
+    )
     model: str = Field(
         ..., description="Model name to use for generation"
     )
@@ -106,8 +109,8 @@ class ChatResponse(BaseModel):
 class StopRequest(BaseModel):
     """Request for POST /api/chat/stop."""
 
-    model: Optional[str] = Field(
-        None, description="Model to stop (optional)"
+    request_id: str = Field(
+        ..., description="Request id of the generation to stop"
     )
 
 

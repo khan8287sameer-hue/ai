@@ -45,7 +45,10 @@ class OllamaService:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self._client: Optional[httpx.AsyncClient] = None
-        self._active_streams: Dict[str, asyncio.Task] = {}
+        # Track active stream responses by request id so stop_generation
+        # can close only the affected stream without touching others.
+        self._active_streams: Dict[str, httpx.Response] = {}
+        self._lock = asyncio.Lock()
 
     async def _get_client(self) -> httpx.AsyncClient:
         """Get or create the shared HTTPX client."""
@@ -58,10 +61,18 @@ class OllamaService:
         return self._client
 
     async def close(self) -> None:
-        """Close the HTTPX client."""
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
+        """Close the shared HTTPX client (shutdown only)."""
+        async with self._lock:
+            # Close any active streams first
+            for stream_id, response in list(self._active_streams.items()):
+                try:
+                    await response.aclose()
+                except Exception:
+                    pass
+                del self._active_streams[stream_id]
+            if self._client is not None:
+                await self._client.aclose()
+                self._client = None
 
     async def check_availability(self) -> bool:
         """Check if Ollama is reachable.
@@ -154,6 +165,32 @@ class OllamaService:
             active_models=active_models,
         )
 
+    async def register_stream(self, request_id: str, response: httpx.Response) -> None:
+        """Register an active stream response so it can be stopped individually."""
+        async with self._lock:
+            self._active_streams[request_id] = response
+
+    async def unregister_stream(self, request_id: str) -> None:
+        """Remove a stream from tracking when it completes or disconnects."""
+        async with self._lock:
+            self._active_streams.pop(request_id, None)
+
+    async def stop_stream(self, request_id: str) -> bool:
+        """Stop a specific stream by closing only its response.
+
+        Other concurrent streams and the shared client are unaffected.
+        """
+        async with self._lock:
+            response = self._active_streams.get(request_id)
+            if response is None:
+                return False
+            try:
+                await response.aclose()
+            except Exception:
+                pass
+            del self._active_streams[request_id]
+            return True
+
     async def chat(
         self,
         model: str,
@@ -162,6 +199,7 @@ class OllamaService:
         context_length: int = 4096,
         max_tokens: int = 2048,
         stream: bool = True,
+        request_id: Optional[str] = None,
     ) -> AsyncIterator[Dict[str, Any]]:
         """Send a chat request to Ollama.
 
@@ -207,14 +245,20 @@ class OllamaService:
                     "POST", "/api/chat", json=payload
                 ) as response:
                     response.raise_for_status()
-                    async for line in response.aiter_lines():
-                        if line.strip():
-                            try:
-                                import json
-                                chunk = json.loads(line)
-                                yield chunk
-                            except json.JSONDecodeError:
-                                continue
+                    if request_id:
+                        await self.register_stream(request_id, response)
+                    try:
+                        async for line in response.aiter_lines():
+                            if line.strip():
+                                try:
+                                    import json
+                                    chunk = json.loads(line)
+                                    yield chunk
+                                except json.JSONDecodeError:
+                                    continue
+                    finally:
+                        if request_id:
+                            await self.unregister_stream(request_id)
             else:
                 response = await client.post("/api/chat", json=payload)
                 response.raise_for_status()
@@ -242,24 +286,3 @@ class OllamaService:
             raise OllamaServiceError(
                 f"Unexpected error during chat: {str(exc)}"
             ) from exc
-
-    async def stop_generation(self) -> bool:
-        """Attempt to stop an active generation.
-
-        Ollama does not have a dedicated stop endpoint, so we close
-        the client connection which signals the server to stop streaming.
-        Returns True if the stop was initiated.
-        """
-        # In a production implementation, we would track active stream
-        # tasks and cancel them. For now, closing and recreating the
-        # client effectively terminates the active SSE connection.
-        try:
-            await self.close()
-            self._client = httpx.AsyncClient(
-                base_url=self.base_url,
-                timeout=httpx.Timeout(self.timeout),
-                headers={"Content-Type": "application/json"},
-            )
-            return True
-        except Exception:
-            return False

@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     BACKEND_HOST: str = "127.0.0.1"
     BACKEND_PORT: int = 8000
 
+    # Frontend origin for CORS. Supports both localhost and 127.0.0.1.
+    FRONTEND_ORIGIN: str = "http://localhost:3000"
     FRONTEND_BACKEND_URL: str = "http://127.0.0.1:8000"
 
     DATABASE_PATH: str = "data/elevyn.db"

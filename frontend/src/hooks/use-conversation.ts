@@ -44,6 +44,7 @@ export function useConversation() {
 
   const [isTyping, setIsTyping] = useState(false);
   const [streamError, setStreamError] = useState<string | null>(null);
+  const [currentRequestId, setCurrentRequestId] = useState<string | null>(null);
 
   const selectConversation = useCallback((id: string) => {
     setActiveConversationId(id);
@@ -65,11 +66,15 @@ export function useConversation() {
     setMessages([]);
     setIsTyping(false);
     setStreamError(null);
+    setCurrentRequestId(null);
   }, []);
 
   const sendMessage = useCallback(
     async (content: string, model: string) => {
       if (!content.trim() || !activeConversationId || isTyping) return;
+
+      const requestId = `req-${Date.now()}`;
+      setCurrentRequestId(requestId);
 
       const userMessage: Message = {
         id: `msg-${Date.now()}`,
@@ -115,6 +120,7 @@ export function useConversation() {
       try {
         await sendChatMessage(
           {
+            request_id: requestId,
             model,
             messages: [
               ...messages.map((m) => ({ role: m.role, content: m.content })),
@@ -137,6 +143,7 @@ export function useConversation() {
           },
           () => {
             setIsTyping(false);
+            setCurrentRequestId(null);
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId ? { ...m, streaming: false } : m
@@ -153,6 +160,7 @@ export function useConversation() {
           (error: string) => {
             setStreamError(error);
             setIsTyping(false);
+            setCurrentRequestId(null);
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId ? { ...m, streaming: false } : m
@@ -165,19 +173,21 @@ export function useConversation() {
           err instanceof Error ? err.message : "Unknown error"
         );
         setIsTyping(false);
+        setCurrentRequestId(null);
       }
     },
     [activeConversationId, isTyping, messages]
   );
 
   const stop = useCallback(() => {
-    if (!isTyping) return;
-    stopGeneration().catch(() => {
+    if (!isTyping || !currentRequestId) return;
+    stopGeneration(currentRequestId).catch(() => {
       // Ignore stop errors
     });
     setIsTyping(false);
+    setCurrentRequestId(null);
     setStreamError(null);
-  }, [isTyping]);
+  }, [isTyping, currentRequestId]);
 
   const activeConversation = conversations.find(
     (c) => c.id === activeConversationId

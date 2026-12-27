@@ -70,6 +70,7 @@ export async function getModels(): Promise<ModelsResponse> {
 
 export async function sendChatMessage(
   body: {
+    request_id: string;
     model: string;
     messages: Array<{ role: string; content: string }>;
     temperature?: number;
@@ -80,7 +81,8 @@ export async function sendChatMessage(
   onEvent: (event: ChatStreamEvent) => void,
   onComplete: () => void,
   onError: (error: string) => void
-): Promise<void> {
+): Promise<string> {
+  const requestId = body.request_id;
   const response = await fetch(`${BACKEND_URL}/api/chat`, {
     method: "POST",
     headers: {
@@ -97,14 +99,14 @@ export async function sendChatMessage(
     const errorBody = await response.json().catch(() => ({}));
     onError(errorBody.detail || `Request failed with status ${response.status}`);
     onComplete();
-    return;
+    return requestId;
   }
 
   const reader = response.body?.getReader();
   if (!reader) {
     onError("No response body available");
     onComplete();
-    return;
+    return requestId;
   }
 
   const decoder = new TextDecoder();
@@ -130,12 +132,12 @@ export async function sendChatMessage(
           if (event.error) {
             onError(event.error);
             onComplete();
-            return;
+            return requestId;
           }
 
           if (event.done) {
             onComplete();
-            return;
+            return requestId;
           }
 
           if (event.content) {
@@ -151,15 +153,17 @@ export async function sendChatMessage(
   } finally {
     reader.releaseLock();
   }
+
+  return requestId;
 }
 
-export async function stopGeneration(): Promise<{ stopped: boolean }> {
+export async function stopGeneration(requestId: string): Promise<{ stopped: boolean }> {
   const response = await fetch(`${BACKEND_URL}/api/chat/stop`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({}),
+    body: JSON.stringify({ request_id: requestId }),
   });
 
   if (!response.ok) {

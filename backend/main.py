@@ -28,9 +28,18 @@ app = FastAPI(
 )
 
 # CORS: allow only the local frontend origin. No wildcard origins.
+# Support both localhost and 127.0.0.1 for the Next.js dev server.
+cors_origins = [
+    settings.FRONTEND_ORIGIN,
+    settings.FRONTEND_ORIGIN.replace("localhost", "127.0.0.1"),
+    settings.FRONTEND_ORIGIN.replace("127.0.0.1", "localhost"),
+]
+# De-duplicate while preserving order
+cors_origins = list(dict.fromkeys(cors_origins))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.FRONTEND_BACKEND_URL],
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Accept"],

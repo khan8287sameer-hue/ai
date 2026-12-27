@@ -111,6 +111,7 @@ def test_chat_uninstalled_model():
     response = client.post(
         "/api/chat",
         json={
+            "request_id": "req-test-1",
             "model": "nonexistent:7b",
             "messages": [{"role": "user", "content": "hello"}],
         },
@@ -125,7 +126,7 @@ def test_chat_validation_error():
     response = client.post(
         "/api/chat",
         json={
-            # missing required 'model' and 'messages'
+            # missing required 'request_id', 'model' and 'messages'
         },
     )
     assert response.status_code == 422
@@ -133,7 +134,7 @@ def test_chat_validation_error():
 
 def test_chat_stop():
     """POST /api/chat/stop returns stopped status."""
-    response = client.post("/api/chat/stop", json={})
+    response = client.post("/api/chat/stop", json={"request_id": "req-test-1"})
     # Will attempt to call the service which isn't running in tests
     assert response.status_code in (200, 500)
 
@@ -160,3 +161,12 @@ def test_cors_no_wildcard():
     from app.core.config import settings
     assert settings.FRONTEND_BACKEND_URL == "http://127.0.0.1:8000"
     assert "*" not in settings.FRONTEND_BACKEND_URL
+
+
+def test_frontend_origin_configured():
+    """Verify FRONTEND_ORIGIN is set to a local frontend origin."""
+    from app.core.config import settings
+    assert settings.FRONTEND_ORIGIN == "http://localhost:3000"
+    assert settings.FRONTEND_ORIGIN.startswith("http://")
+    assert "127.0.0.1:8000" not in settings.FRONTEND_ORIGIN
+    assert "*" not in settings.FRONTEND_ORIGIN

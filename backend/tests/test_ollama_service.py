@@ -191,14 +191,25 @@ async def test_get_runtime_status_connected(service):
 
 
 @pytest.mark.asyncio
-async def test_stop_generation(service):
-    """Stop generation succeeds and recreates client."""
-    mock_client = AsyncMock()
-    mock_client.aclose = AsyncMock()
+async def test_stop_stream(service):
+    """Stop a specific stream by request id without closing shared client."""
+    mock_response = AsyncMock()
+    mock_response.aclose = AsyncMock()
 
-    with patch.object(service, "_get_client", AsyncMock(return_value=mock_client)):
-        result = await service.stop_generation()
-        assert result is True
+    async with service._lock:
+        service._active_streams["req-123"] = mock_response
+
+    result = await service.stop_stream("req-123")
+    assert result is True
+    mock_response.aclose.assert_awaited_once()
+    assert "req-123" not in service._active_streams
+
+
+@pytest.mark.asyncio
+async def test_stop_stream_not_found(service):
+    """Stopping a non-existent stream returns False."""
+    result = await service.stop_stream("nonexistent")
+    assert result is False
 
 
 @pytest.mark.asyncio
