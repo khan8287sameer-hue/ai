@@ -247,6 +247,69 @@ class AgentActivityResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Tool models
+# ---------------------------------------------------------------------------
+
+class ToolBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = ""
+    tool_type: Optional[str] = "file"
+    command_template: Optional[str] = ""
+    allowed_paths: Optional[List[str]] = Field(default_factory=list)
+    allowed_args: Optional[List[str]] = Field(default_factory=list)
+    is_enabled: Optional[bool] = False
+    requires_approval: Optional[bool] = True
+    timeout_seconds: Optional[int] = 30
+    max_output_size: Optional[int] = 1048576
+
+
+class ToolCreate(ToolBase):
+    pass
+
+
+class ToolUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    description: Optional[str] = None
+    tool_type: Optional[str] = None
+    command_template: Optional[str] = None
+    allowed_paths: Optional[List[str]] = None
+    allowed_args: Optional[List[str]] = None
+    is_enabled: Optional[bool] = None
+    requires_approval: Optional[bool] = None
+    timeout_seconds: Optional[int] = None
+    max_output_size: Optional[int] = None
+
+
+class ToolResponse(ToolBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ToolListResponse(BaseModel):
+    tools: List[ToolResponse]
+    total: int
+
+
+class ToolExecutionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    tool_id: int
+    agent_id: Optional[int]
+    command_executed: str
+    status: str
+    exit_code: Optional[int]
+    output: Optional[str]
+    error_output: Optional[str]
+    execution_time_ms: Optional[int]
+    started_at: datetime
+    completed_at: Optional[datetime] = None
+
+
+# ---------------------------------------------------------------------------
 # Backup models
 # ---------------------------------------------------------------------------
 

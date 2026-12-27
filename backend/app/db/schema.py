@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 CREATE_TABLES = [
     """
@@ -113,6 +113,38 @@ CREATE_TABLES = [
         completed_at TEXT
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS tools (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        description TEXT DEFAULT '',
+        tool_type TEXT NOT NULL DEFAULT 'file',
+        command_template TEXT DEFAULT '',
+        allowed_paths TEXT DEFAULT '[]',
+        allowed_args TEXT DEFAULT '[]',
+        is_enabled INTEGER NOT NULL DEFAULT 0,
+        requires_approval INTEGER NOT NULL DEFAULT 1,
+        timeout_seconds INTEGER NOT NULL DEFAULT 30,
+        max_output_size INTEGER NOT NULL DEFAULT 1048576,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS tool_executions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tool_id INTEGER NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
+        agent_id INTEGER REFERENCES agents(id) ON DELETE SET NULL,
+        command_executed TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'error', 'timeout')),
+        exit_code INTEGER,
+        output TEXT,
+        error_output TEXT,
+        execution_time_ms INTEGER,
+        started_at TEXT NOT NULL DEFAULT (datetime('now')),
+        completed_at TEXT
+    )
+    """,
 ]
 
 # Indexes for performance
@@ -133,6 +165,10 @@ CREATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_agent_activity_agent_id ON agent_activity(agent_id)",
     "CREATE INDEX IF NOT EXISTS idx_agent_activity_status ON agent_activity(status)",
     "CREATE INDEX IF NOT EXISTS idx_agent_activity_created_at ON agent_activity(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_tools_enabled ON tools(is_enabled)",
+    "CREATE INDEX IF NOT EXISTS idx_tool_executions_tool_id ON tool_executions(tool_id)",
+    "CREATE INDEX IF NOT EXISTS idx_tool_executions_agent_id ON tool_executions(agent_id)",
+    "CREATE INDEX IF NOT EXISTS idx_tool_executions_started_at ON tool_executions(started_at DESC)",
 ]
 
 # FTS5 virtual tables for search

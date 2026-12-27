@@ -11,8 +11,6 @@ from app.models.ai import (
     StopRequest,
 )
 from app.models.database import (
-    BackupInfo,
-    BackupListResponse,
     AgentActivityResponse,
     AgentCreate,
     AgentListResponse,
@@ -41,6 +39,11 @@ from app.models.database import (
     SettingItem,
     SettingsResponse,
     SettingsUpdate,
+    ToolCreate,
+    ToolListResponse,
+    ToolResponse,
+    ToolUpdate,
+    ToolExecutionResponse,
 )
 
 __all__ = [
@@ -82,6 +85,9 @@ __all__ = [
     "SettingItem",
     "SettingsResponse",
     "SettingsUpdate",
-    "BackupInfo",
-    "BackupListResponse",
+    "ToolCreate",
+    "ToolListResponse",
+    "ToolResponse",
+    "ToolUpdate",
+    "ToolExecutionResponse",
 ]

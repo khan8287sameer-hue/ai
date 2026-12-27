@@ -901,10 +901,254 @@ def conn_execute_with_params(sql: str, params: tuple = ()) -> List[sqlite3.Row]:
     return conn.execute(sql, params).fetchall()
 
 
-def close_connection() -> None:
-    """Close thread-local connection."""
-    from app.db.session import close_connection as _cc
-    _cc()
+# ---------------------------------------------------------------------------
+# Tool management
+# ---------------------------------------------------------------------------
+
+def create_tool(
+    name: str,
+    description: str = "",
+    tool_type: str = "file",
+    command_template: str = "",
+    allowed_paths: Optional[List[str]] = None,
+    allowed_args: Optional[List[str]] = None,
+    is_enabled: bool = False,
+    requires_approval: bool = True,
+    timeout_seconds: int = 30,
+    max_output_size: int = 1048576,
+) -> dict:
+    """Create a new tool definition."""
+    if allowed_tools is None:
+        allowed_tools = []
+    if allowed_args is None:
+        allowed_args = []
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO tools
+            (name, description, tool_type, command_template, allowed_paths, allowed_args,
+             is_enabled, requires_approval, timeout_seconds, max_output_size, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+            """,
+            (
+                name,
+                description,
+                tool_type,
+                command_template,
+                json.dumps(allowed_paths),
+                json.dumps(allowed_args),
+                1 if is_enabled else 0,
+                1 if requires_approval else 0,
+                timeout_seconds,
+                max_output_size,
+            ),
+        )
+        tool_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM tools WHERE id = ?", (tool_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def get_tool(tool_id: int) -> Optional[dict]:
+    """Get a tool by ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM tools WHERE id = ?", (tool_id,)
+    ).fetchone()
+    if row:
+        result = _row_to_dict(row)
+        result["allowed_paths"] = json.loads(result.get("allowed_paths", "[]"))
+        result["allowed_args"] = json.loads(result.get("allowed_args", "[]"))
+        return result
+    return None
+
+
+def list_tools() -> List[dict]:
+    """List all tools ordered by name."""
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM tools ORDER BY name"
+    ).fetchall()
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        result["allowed_paths"] = json.loads(result.get("allowed_paths", "[]"))
+        result["allowed_args"] = json.loads(result.get("allowed_args", "[]"))
+        results.append(result)
+    return results
+
+
+def update_tool(
+    tool_id: int,
+    name: Optional[str] = None,
+    description: Optional[str] = None,
+    tool_type: Optional[str] = None,
+    command_template: Optional[str] = None,
+    allowed_paths: Optional[List[str]] = None,
+    allowed_args: Optional[List[str]] = None,
+    is_enabled: Optional[bool] = None,
+    requires_approval: Optional[bool] = None,
+    timeout_seconds: Optional[int] = None,
+    max_output_size: Optional[int] = None,
+) -> Optional[dict]:
+    """Update a tool definition."""
+    updates = []
+    params: List[Any] = []
+    if name is not None:
+        updates.append("name = ?")
+        params.append(name)
+    if description is not None:
+        updates.append("description = ?")
+        params.append(description)
+    if tool_type is not None:
+        updates.append("tool_type = ?")
+        params.append(tool_type)
+    if command_template is not None:
+        updates.append("command_template = ?")
+        params.append(command_template)
+    if allowed_paths is not None:
+        updates.append("allowed_paths = ?")
+        params.append(json.dumps(allowed_paths))
+    if allowed_args is not None:
+        updates.append("allowed_args = ?")
+        params.append(json.dumps(allowed_args))
+    if is_enabled is not None:
+        updates.append("is_enabled = ?")
+        params.append(1 if is_enabled else 0)
+    if requires_approval is not None:
+        updates.append("requires_approval = ?")
+        params.append(1 if requires_approval else 0)
+    if timeout_seconds is not None:
+        updates.append("timeout_seconds = ?")
+        params.append(timeout_seconds)
+    if max_output_size is not None:
+        updates.append("max_output_size = ?")
+        params.append(max_output_size)
+    if not updates:
+        return get_tool(tool_id)
+    updates.append("updated_at = datetime('now')")
+    params.append(tool_id)
+
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE tools SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_tool(tool_id)
+
+
+def delete_tool(tool_id: int) -> bool:
+    """Delete a tool definition."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id FROM tools WHERE id = ?", (tool_id,)
+    ).fetchone()
+    if not row:
+        return False
+
+    with transaction() as conn:
+        conn.execute(
+            "DELETE FROM tool_executions WHERE tool_id = ?", (tool_id,)
+        )
+        conn.execute("DELETE FROM tools WHERE id = ?", (tool_id,))
+    return True
+
+
+def log_tool_execution(
+    tool_id: int,
+    command_executed: str,
+    agent_id: Optional[int] = None,
+    status: str = "pending",
+    exit_code: Optional[int] = None,
+    output: Optional[str] = None,
+    error_output: Optional[str] = None,
+    execution_time_ms: Optional[int] = None,
+) -> dict:
+    """Log a tool execution."""
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO tool_executions
+            (tool_id, agent_id, command_executed, status, exit_code, output,
+             error_output, execution_time_ms, started_at, completed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'),
+                    CASE WHEN ? != 'pending' THEN datetime('now') ELSE NULL END)
+            """,
+            (
+                tool_id,
+                agent_id,
+                command_executed,
+                status,
+                exit_code,
+                output,
+                error_output,
+                execution_time_ms,
+                status,
+            ),
+        )
+        exec_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM tool_executions WHERE id = ?", (exec_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def complete_tool_execution(
+    exec_id: int,
+    status: str = "completed",
+    exit_code: Optional[int] = None,
+    output: Optional[str] = None,
+    error_output: Optional[str] = None,
+    execution_time_ms: Optional[int] = None,
+) -> Optional[dict]:
+    """Complete a tool execution with results."""
+    with transaction() as conn:
+        conn.execute(
+            """
+            UPDATE tool_executions
+            SET status = ?, exit_code = ?, output = ?,
+                error_output = ?, execution_time_ms = ?,
+                completed_at = datetime('now')
+            WHERE id = ?
+            """,
+            (status, exit_code, output, error_output,
+             execution_time_ms, exec_id),
+        )
+        row = conn.execute(
+            "SELECT * FROM tool_executions WHERE id = ?", (exec_id,)
+        ).fetchone()
+        return _row_to_dict(row) if row else None
+
+
+def list_tool_executions(
+    tool_id: Optional[int] = None,
+    agent_id: Optional[int] = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> List[dict]:
+    """List tool execution logs."""
+    conditions = []
+    params: List[Any] = []
+    if tool_id is not None:
+        conditions.append("tool_id = ?")
+        params.append(tool_id)
+    if agent_id is not None:
+        conditions.append("agent_id = ?")
+        params.append(agent_id)
+    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    params.extend([limit, offset])
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT * FROM tool_executions
+        WHERE {where_clause}
+        ORDER BY started_at DESC
+        LIMIT ? OFFSET ?
+        """,
+        params,
+    ).fetchall()
+    return [_row_to_dict(r) for r in rows]
 
 
 # ---------------------------------------------------------------------------
@@ -1135,3 +1379,9 @@ def list_agent_activity(
         result["output_data"] = json.loads(result.get("output_data", "{}"))
         results.append(result)
     return results
+
+
+def close_connection() -> None:
+    """Close thread-local connection."""
+    from app.db.session import close_connection as _cc
+    _cc()

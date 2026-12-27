@@ -84,8 +84,11 @@ def run_migrations() -> List[Tuple[int, str]]:
         conn.execute(
             "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (2, 'agents_schema')"
         )
+        conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (3, 'tools_schema')"
+        )
 
-        applied.append((SCHEMA_VERSION, "agents_schema"))
+        applied.append((SCHEMA_VERSION, "tools_schema"))
 
     return applied
 

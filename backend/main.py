@@ -25,6 +25,7 @@ from app.api.projects import router as projects_router
 from app.api.runtime import router as runtime_router
 from app.api.search import router as search_router
 from app.api.settings import router as settings_router
+from app.api.tools import router as tools_router
 from app.core.config import settings
 from app.db.migrations import initialize_database
 
@@ -72,6 +73,9 @@ app.include_router(conversations_router, prefix="/api")
 
 # Agent management
 app.include_router(agents_router, prefix="/api")
+
+# Tool execution
+app.include_router(tools_router, prefix="/api")
 
 # Project management
 app.include_router(projects_router, prefix="/api")
