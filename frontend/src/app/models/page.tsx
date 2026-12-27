@@ -6,6 +6,7 @@ import { Header } from "@/components/layout/header";
 import { PlaceholderScreen } from "@/components/common/placeholder-screen";
 import { Cpu } from "lucide-react";
 import { useSidebar } from "@/hooks/use-sidebar";
+import { cn } from "@/lib/utils";
 
 export default function ModelsPage() {
   const { isCollapsed, toggleSidebar } = useSidebar();
@@ -18,7 +19,12 @@ export default function ModelsPage() {
         activeSection="models"
         setActiveSection={() => {}}
       />
-      <div className="flex-1 flex flex-col min-w-0">
+      <div
+        className={cn(
+          "flex-1 flex flex-col min-w-0 relative",
+          isCollapsed ? "md:ml-16" : "md:ml-64"
+        )}
+      >
         <Header
           sectionTitle="Models"
           sectionSubtitle="AI model management and configuration"

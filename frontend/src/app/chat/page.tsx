@@ -11,6 +11,7 @@ import {
 } from "@/components/chat";
 import { useConversation } from "@/hooks/use-conversation";
 import { useSidebar } from "@/hooks/use-sidebar";
+import { cn } from "@/lib/utils";
 
 export default function ChatPage() {
   const { isCollapsed, toggleSidebar } = useSidebar();
@@ -33,7 +34,12 @@ export default function ChatPage() {
         activeSection="chat"
         setActiveSection={() => {}}
       />
-      <div className="flex-1 flex flex-col min-w-0">
+      <div
+        className={cn(
+          "flex-1 flex flex-col min-w-0 relative",
+          isCollapsed ? "md:ml-16" : "md:ml-64"
+        )}
+      >
         <Header
           sectionTitle={
             activeConversation?.title || "New Conversation"

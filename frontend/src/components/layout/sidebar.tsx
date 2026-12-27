@@ -190,7 +190,7 @@ export function Sidebar({
       <button
         onClick={toggleSidebar}
         className={cn(
-          "absolute right-0 top-1/2 -right-2 h-8 w-8 rounded-full bg-surface border border-border flex items-center justify-center text-text-secondary hover:text-text-primary transition-colors shadow-lg",
+          "absolute right-0 top-1/2 -right-2 h-8 w-8 rounded-full bg-surface border border-border flex items-center justify-center text-text-secondary hover:text-text-primary transition-colors shadow-lg z-10",
           isCollapsed ? "-right-2" : "-right-2"
         )}
         aria-label="Toggle sidebar"
