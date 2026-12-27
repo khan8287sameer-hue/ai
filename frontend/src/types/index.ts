@@ -24,14 +24,14 @@ export interface Conversation {
 export interface Message {
   id: number;
   conversation_id: number;
-  role: "user" | "assistant" | "system";
+  role: string;
   content: string;
   created_at: string;
-  updated_at?: string;
-  status?: "completed" | "streaming" | "stopped" | "error";
-  model?: string;
-  request_id?: string;
-  generation_metadata?: Record<string, unknown>;
+  updated_at: string;
+  status: string;
+  model: string | null;
+  request_id: string | null;
+  generation_metadata: Record<string, unknown>;
   streaming?: boolean;
 }
 

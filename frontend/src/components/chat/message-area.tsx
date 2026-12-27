@@ -10,6 +10,10 @@ interface MessageAreaProps {
   isTyping: boolean;
   streamError: string | null;
   onStop: () => void;
+  onCopy?: (content: string) => void;
+  onRegenerate?: (messageId: number) => void;
+  onEdit?: (message: Message) => void;
+  onDelete?: (messageId: number) => void;
 }
 
 export function MessageArea({
@@ -17,6 +21,10 @@ export function MessageArea({
   isTyping,
   streamError,
   onStop,
+  onCopy,
+  onRegenerate,
+  onEdit,
+  onDelete,
 }: MessageAreaProps) {
   if (messages.length === 0 && !isTyping && !streamError) {
     return (
@@ -57,7 +65,14 @@ export function MessageArea({
       )}
 
       {messages.map((msg) => (
-        <MessageBubble key={msg.id} message={msg} />
+        <MessageBubble
+          key={msg.id}
+          message={msg}
+          onCopy={onCopy}
+          onRegenerate={onRegenerate}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
       ))}
 
       {isTyping && (

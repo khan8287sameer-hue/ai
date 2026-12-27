@@ -2,12 +2,24 @@
 
 import { cn } from "@/lib/utils";
 import type { Message } from "@/types";
+import { Copy, Edit, Send, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 interface MessageBubbleProps {
   message: Message;
+  onEdit?: (message: Message) => void;
+  onCopy?: (content: string) => void;
+  onRegenerate?: (messageId: number) => void;
+  onDelete?: (messageId: number) => void;
 }
 
-export function MessageBubble({ message }: MessageBubbleProps) {
+export function MessageBubble({
+  message,
+  onEdit,
+  onCopy,
+  onRegenerate,
+  onDelete,
+}: MessageBubbleProps) {
   const isUser = message.role === "user";
   const isAssistant = message.role === "assistant";
 
@@ -20,7 +32,7 @@ export function MessageBubble({ message }: MessageBubbleProps) {
     >
       <div
         className={cn(
-          "relative rounded-lg p-4 max-w-xs break-words shadow-sm",
+          "relative rounded-lg p-4 max-w-[85%] break-words shadow-sm",
           isUser
             ? "bg-neon-green text-black-deep rounded-tr-none"
             : "bg-surface border border-border text-text-primary rounded-tl-none"
@@ -32,7 +44,7 @@ export function MessageBubble({ message }: MessageBubbleProps) {
             Assistant
           </div>
         )}
-        <div className="whitespace-pre-wrap font-mono text-sm leading-relaxed">
+        <div className="whitespace-pre-wrap break-words font-mono text-sm leading-relaxed">
           {message.content}
         </div>
         <div
@@ -45,6 +57,50 @@ export function MessageBubble({ message }: MessageBubbleProps) {
             hour: "2-digit",
             minute: "2-digit",
           })}
+        </div>
+
+        {/* Action buttons (desktop hover) */}
+        <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
+          {isAssistant && onCopy && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onCopy(message.content)}
+              aria-label="Copy message"
+            >
+              <Copy className="w-3 h-3" />
+            </Button>
+          )}
+          {isAssistant && onRegenerate && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onRegenerate(message.id)}
+              aria-label="Regenerate response"
+            >
+              <Send className="w-3 h-3" />
+            </Button>
+          )}
+          {isUser && onEdit && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onEdit(message)}
+              aria-label="Edit message"
+            >
+              <Edit className="w-3 h-3" />
+            </Button>
+          )}
+          {isUser && onDelete && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onDelete(message.id)}
+              aria-label="Delete message"
+            >
+              <Trash2 className="w-3 h-3" />
+            </Button>
+          )}
         </div>
       </div>
     </div>

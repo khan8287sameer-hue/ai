@@ -6,6 +6,8 @@ import {
   sendChatMessage,
   stopGeneration,
   ChatStreamEvent,
+  getMessages,
+  createMessage,
 } from "@/lib/api";
 
 export function useConversation() {
@@ -15,16 +17,21 @@ export function useConversation() {
   const [currentRequestId, setCurrentRequestId] = useState<string | null>(null);
 
   const selectConversation = useCallback(
-    (conversationId: number, storedMessages: Message[]) => {
-      setMessages(
-        storedMessages.map((m) => ({
-          ...m,
-          streaming: false,
-        }))
-      );
-      setIsTyping(false);
-      setStreamError(null);
-      setCurrentRequestId(null);
+    async (conversationId: number) => {
+      try {
+        const res = await getMessages(conversationId);
+        setMessages(
+          res.messages.map((m) => ({
+            ...m,
+            streaming: false,
+          }))
+        );
+        setIsTyping(false);
+        setStreamError(null);
+        setCurrentRequestId(null);
+      } catch (err) {
+        setStreamError(err instanceof Error ? err.message : "Failed to load messages");
+      }
     },
     []
   );
@@ -38,6 +45,7 @@ export function useConversation() {
 
   const sendMessage = useCallback(
     async (
+      conversationId: number,
       content: string,
       model: string
     ) => {
@@ -52,6 +60,36 @@ export function useConversation() {
       let accumulatedContent = "";
 
       try {
+        // Persist user message
+        await createMessage(
+          conversationId,
+          "user",
+          content.trim(),
+          model,
+          requestId,
+          "completed"
+        );
+
+        // Create assistant placeholder
+        const assistantMsg = await createMessage(
+          conversationId,
+          "assistant",
+          "",
+          model,
+          `${requestId}-assistant`,
+          "streaming"
+        );
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            ...assistantMsg,
+            content: "",
+            streaming: true,
+            status: "streaming",
+          },
+        ]);
+
         await sendChatMessage(
           {
             request_id: requestId,
@@ -67,15 +105,36 @@ export function useConversation() {
           },
           (event: ChatStreamEvent) => {
             accumulatedContent += event.content || "";
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsg.id
+                  ? { ...m, content: accumulatedContent }
+                  : m
+              )
+            );
           },
           () => {
             setIsTyping(false);
             setCurrentRequestId(null);
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsg.id
+                  ? { ...m, streaming: false, status: "completed" }
+                  : m
+              )
+            );
           },
           (error: string) => {
             setStreamError(error);
             setIsTyping(false);
             setCurrentRequestId(null);
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsg.id
+                  ? { ...m, streaming: false, status: "error" }
+                  : m
+              )
+            );
           }
         );
       } catch (err) {
@@ -97,6 +156,18 @@ export function useConversation() {
     setStreamError(null);
   }, [isTyping, currentRequestId]);
 
+  const deleteMessage = useCallback((messageId: number) => {
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+  }, []);
+
+  const editAndResend = useCallback(
+    (message: Message, conversationId: number, model: string) => {
+      setMessages((prev) => prev.filter((m) => m.id !== message.id));
+      sendMessage(conversationId, message.content, model);
+    },
+    [sendMessage]
+  );
+
   const clearError = useCallback(() => {
     setStreamError(null);
   }, []);
@@ -109,6 +180,8 @@ export function useConversation() {
     newConversation,
     sendMessage,
     stop,
+    deleteMessage,
+    editAndResend,
     clearError,
   };
 }

@@ -280,6 +280,29 @@ export async function getMessages(
   );
 }
 
+export async function createMessage(
+  conversation_id: number,
+  role: string,
+  content: string,
+  model?: string | null,
+  request_id?: string | null,
+  status?: string,
+  generation_metadata?: Record<string, unknown>
+): Promise<Message> {
+  return fetchJson<Message>("/api/conversations", {
+    method: "POST",
+    body: JSON.stringify({
+      conversation_id,
+      role,
+      content,
+      model,
+      request_id,
+      status,
+      generation_metadata,
+    }),
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Chat (streaming)
 // ---------------------------------------------------------------------------
