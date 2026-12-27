@@ -310,6 +310,41 @@ class ToolExecutionResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Skill models
+# ---------------------------------------------------------------------------
+
+class SkillBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = ""
+    instructions: Optional[str] = ""
+
+
+class SkillCreate(SkillBase):
+    pass
+
+
+class SkillUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    description: Optional[str] = None
+    instructions: Optional[str] = None
+    is_enabled: Optional[bool] = None
+
+
+class SkillResponse(SkillBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    is_enabled: bool = True
+    created_at: datetime
+    updated_at: datetime
+
+
+class SkillListResponse(BaseModel):
+    skills: List[SkillResponse]
+    total: int
+
+
+# ---------------------------------------------------------------------------
 # Backup models
 # ---------------------------------------------------------------------------
 

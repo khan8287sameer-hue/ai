@@ -24,6 +24,7 @@ from app.api.models import router as models_router
 from app.api.projects import router as projects_router
 from app.api.runtime import router as runtime_router
 from app.api.search import router as search_router
+from app.api.skills import router as skills_router
 from app.api.settings import router as settings_router
 from app.api.tools import router as tools_router
 from app.core.config import settings
@@ -91,6 +92,9 @@ app.include_router(memory_router, prefix="/api")
 
 # Search
 app.include_router(search_router, prefix="/api")
+
+# Skills management
+app.include_router(skills_router, prefix="/api")
 
 # Backup and recovery
 app.include_router(backup_router, prefix="/api")
