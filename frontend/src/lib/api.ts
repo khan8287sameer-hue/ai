@@ -216,6 +216,19 @@ export async function getModels(): Promise<ModelsResponse> {
   return fetchJson<ModelsResponse>("/api/models");
 }
 
+export async function pullModel(model: string): Promise<{ status: string; model: string; message: string }> {
+  return fetchJson("/api/models/pull", {
+    method: "POST",
+    body: JSON.stringify({ model }),
+  });
+}
+
+export async function deleteModel(model: string): Promise<{ status: string; model: string; message: string }> {
+  return fetchJson(`/api/models/${encodeURIComponent(model)}`, {
+    method: "DELETE",
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Conversations
 // ---------------------------------------------------------------------------

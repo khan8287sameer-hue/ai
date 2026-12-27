@@ -18,6 +18,7 @@ from app.api.conversations import router as conversations_router
 from app.api.files import router as files_router
 from app.api.health import router as health_router
 from app.api.memory import router as memory_router
+from app.api.model_management import router as model_management_router
 from app.api.models import router as models_router
 from app.api.projects import router as projects_router
 from app.api.runtime import router as runtime_router
@@ -62,6 +63,7 @@ app.include_router(health_router, prefix="/api")
 # Ollama runtime endpoints
 app.include_router(runtime_router, prefix="/api")
 app.include_router(models_router, prefix="/api")
+app.include_router(model_management_router, prefix="/api")
 app.include_router(chat_router, prefix="/api")
 
 # Conversation management
