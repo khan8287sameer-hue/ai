@@ -19,6 +19,7 @@ import {
   PlugZap,
   Radar,
   Settings as SettingsIcon,
+  ShieldAlert,
   Terminal as TerminalIcon,
   User,
   X,
@@ -59,6 +60,12 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     href: "/terminal",
   },
   {
+    id: "cybersecurity",
+    label: "Cybersecurity",
+    icon: "ShieldAlert",
+    href: "/cybersecurity",
+  },
+  {
     id: "activity",
     label: "Activity Logs",
     icon: "Activity",
@@ -87,6 +94,7 @@ const ICON_MAP: Record<string, React.ElementType> = {
   BarChart3,
   MemoryStick,
   Terminal: TerminalIcon,
+  ShieldAlert,
 };
 
 /**
