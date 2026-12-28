@@ -1,13 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import type { Conversation, Message } from "@/types";
+import type { Message } from "@/types";
 import {
-  sendChatMessage,
-  stopGeneration,
+  sendConversationMessage,
+  stopConversationMessage,
   ChatStreamEvent,
-  getMessages,
-  createMessage,
 } from "@/lib/api";
 
 export function useConversation() {
@@ -15,23 +13,14 @@ export function useConversation() {
   const [isTyping, setIsTyping] = useState(false);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [currentRequestId, setCurrentRequestId] = useState<string | null>(null);
+  const [currentConversationId, setCurrentConversationId] = useState<number | null>(null);
 
   const selectConversation = useCallback(
     async (conversationId: number) => {
-      try {
-        const res = await getMessages(conversationId);
-        setMessages(
-          res.messages.map((m) => ({
-            ...m,
-            streaming: false,
-          }))
-        );
-        setIsTyping(false);
-        setStreamError(null);
-        setCurrentRequestId(null);
-      } catch (err) {
-        setStreamError(err instanceof Error ? err.message : "Failed to load messages");
-      }
+      setCurrentConversationId(conversationId);
+      setIsTyping(false);
+      setStreamError(null);
+      setCurrentRequestId(null);
     },
     []
   );
@@ -41,6 +30,7 @@ export function useConversation() {
     setIsTyping(false);
     setStreamError(null);
     setCurrentRequestId(null);
+    setCurrentConversationId(null);
   }, []);
 
   const sendMessage = useCallback(
@@ -53,6 +43,7 @@ export function useConversation() {
 
       const requestId = `req-${Date.now()}`;
       setCurrentRequestId(requestId);
+      setCurrentConversationId(conversationId);
 
       setIsTyping(true);
       setStreamError(null);
@@ -60,37 +51,34 @@ export function useConversation() {
       let accumulatedContent = "";
 
       try {
-        // Persist user message
-        await createMessage(
-          conversationId,
-          "user",
-          content.trim(),
-          model,
-          requestId,
-          "completed"
-        );
-
         // Create assistant placeholder
-        const assistantMsg = await createMessage(
-          conversationId,
-          "assistant",
-          "",
+        const assistantId = Date.now();
+        const assistantMessage: Message = {
+          id: assistantId,
+          conversation_id: conversationId,
+          role: "assistant",
+          content: "",
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          status: "streaming",
           model,
-          `${requestId}-assistant`,
-          "streaming"
-        );
+          request_id: `${requestId}-assistant`,
+          generation_metadata: {},
+          streaming: true,
+        };
 
         setMessages((prev) => [
           ...prev,
           {
-            ...assistantMsg,
+            ...assistantMessage,
             content: "",
             streaming: true,
             status: "streaming",
           },
         ]);
 
-        await sendChatMessage(
+        await sendConversationMessage(
+          conversationId,
           {
             request_id: requestId,
             model,
@@ -107,7 +95,7 @@ export function useConversation() {
             accumulatedContent += event.content || "";
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === assistantMsg.id
+                m.id === assistantId
                   ? { ...m, content: accumulatedContent }
                   : m
               )
@@ -118,7 +106,7 @@ export function useConversation() {
             setCurrentRequestId(null);
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === assistantMsg.id
+                m.id === assistantId
                   ? { ...m, streaming: false, status: "completed" }
                   : m
               )
@@ -130,7 +118,7 @@ export function useConversation() {
             setCurrentRequestId(null);
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === assistantMsg.id
+                m.id === assistantId
                   ? { ...m, streaming: false, status: "error" }
                   : m
               )
@@ -148,25 +136,17 @@ export function useConversation() {
 
   const stop = useCallback(() => {
     if (!isTyping || !currentRequestId) return;
-    stopGeneration(currentRequestId).catch(() => {
+    stopConversationMessage(currentConversationId!, currentRequestId).catch(() => {
       // Ignore stop errors
     });
     setIsTyping(false);
     setCurrentRequestId(null);
     setStreamError(null);
-  }, [isTyping, currentRequestId]);
+  }, [isTyping, currentRequestId, currentConversationId]);
 
   const deleteMessage = useCallback((messageId: number) => {
     setMessages((prev) => prev.filter((m) => m.id !== messageId));
   }, []);
-
-  const editAndResend = useCallback(
-    (message: Message, conversationId: number, model: string) => {
-      setMessages((prev) => prev.filter((m) => m.id !== message.id));
-      sendMessage(conversationId, message.content, model);
-    },
-    [sendMessage]
-  );
 
   const clearError = useCallback(() => {
     setStreamError(null);
@@ -181,7 +161,6 @@ export function useConversation() {
     sendMessage,
     stop,
     deleteMessage,
-    editAndResend,
     clearError,
   };
 }

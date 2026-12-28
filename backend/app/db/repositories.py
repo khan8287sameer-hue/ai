@@ -1381,7 +1381,198 @@ def list_agent_activity(
     return results
 
 
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Skills
+# ---------------------------------------------------------------------------
+
+def create_skill(
+    name: str,
+    description: str = "",
+    instructions: str = "",
+    is_enabled: bool = True,
+) -> dict:
+    """Create a new skill."""
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO skills
+            (name, description, instructions, is_enabled, created_at, updated_at)
+            VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
+            """,
+            (name, description, instructions, 1 if is_enabled else 0),
+        )
+        skill_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM skills WHERE id = ?", (skill_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def get_skill(skill_id: int) -> Optional[dict]:
+    """Get a skill by ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM skills WHERE id = ?", (skill_id,)
+    ).fetchone()
+    return _row_to_dict(row) if row else None
+
+
+def list_skills() -> List[dict]:
+    """List all skills ordered by created_at DESC."""
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM skills ORDER BY created_at DESC"
+    ).fetchall()
+    return [_row_to_dict(r) for r in rows]
+
+
+def update_skill(
+    skill_id: int,
+    name: Optional[str] = None,
+    description: Optional[str] = None,
+    instructions: Optional[str] = None,
+    is_enabled: Optional[bool] = None,
+) -> Optional[dict]:
+    """Update a skill."""
+    updates = []
+    params: List[Any] = []
+    if name is not None:
+        updates.append("name = ?")
+        params.append(name)
+    if description is not None:
+        updates.append("description = ?")
+        params.append(description)
+    if instructions is not None:
+        updates.append("instructions = ?")
+        params.append(instructions)
+    if is_enabled is not None:
+        updates.append("is_enabled = ?")
+        params.append(1 if is_enabled else 0)
+    if not updates:
+        return get_skill(skill_id)
+    updates.append("updated_at = datetime('now')")
+    params.append(skill_id)
+
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE skills SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_skill(skill_id)
+
+
+def delete_skill(skill_id: int) -> bool:
+    """Delete a skill."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id FROM skills WHERE id = ?", (skill_id,)
+    ).fetchone()
+    if not row:
+        return False
+
+    with transaction() as conn:
+        conn.execute("DELETE FROM skills WHERE id = ?", (skill_id,))
+    return True
+
+
 def close_connection() -> None:
     """Close thread-local connection."""
     from app.db.session import close_connection as _cc
     _cc()
+
+
+# ---------------------------------------------------------------------------
+# Skills
+# ---------------------------------------------------------------------------
+
+def create_skill(
+    name: str,
+    description: str = "",
+    instructions: str = "",
+    is_enabled: bool = True,
+) -> dict:
+    """Create a new skill."""
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO skills
+            (name, description, instructions, is_enabled, created_at, updated_at)
+            VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
+            """,
+            (name, description, instructions, 1 if is_enabled else 0),
+        )
+        skill_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM skills WHERE id = ?", (skill_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def get_skill(skill_id: int) -> Optional[dict]:
+    """Get a skill by ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM skills WHERE id = ?", (skill_id,)
+    ).fetchone()
+    return _row_to_dict(row) if row else None
+
+
+def list_skills() -> List[dict]:
+    """List all skills ordered by created_at DESC."""
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM skills ORDER BY created_at DESC"
+    ).fetchall()
+    return [_row_to_dict(r) for r in rows]
+
+
+def update_skill(
+    skill_id: int,
+    name: Optional[str] = None,
+    description: Optional[str] = None,
+    instructions: Optional[str] = None,
+    is_enabled: Optional[bool] = None,
+) -> Optional[dict]:
+    """Update a skill."""
+    updates = []
+    params: List[Any] = []
+    if name is not None:
+        updates.append("name = ?")
+        params.append(name)
+    if description is not None:
+        updates.append("description = ?")
+        params.append(description)
+    if instructions is not None:
+        updates.append("instructions = ?")
+        params.append(instructions)
+    if is_enabled is not None:
+        updates.append("is_enabled = ?")
+        params.append(1 if is_enabled else 0)
+    if not updates:
+        return get_skill(skill_id)
+    updates.append("updated_at = datetime('now')")
+    params.append(skill_id)
+
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE skills SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_skill(skill_id)
+
+
+def delete_skill(skill_id: int) -> bool:
+    """Delete a skill."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id FROM skills WHERE id = ?", (skill_id,)
+    ).fetchone()
+    if not row:
+        return False
+
+    with transaction() as conn:
+        conn.execute("DELETE FROM skills WHERE id = ?", (skill_id,))
+    return True

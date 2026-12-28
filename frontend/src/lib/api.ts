@@ -294,6 +294,118 @@ export async function deleteConversation(id: number): Promise<void> {
   });
 }
 
+export async function sendConversationMessage(
+  conversationId: number,
+  body: {
+    request_id: string;
+    model: string;
+    messages: Array<{ role: string; content: string }>;
+    temperature?: number;
+    context_length?: number;
+    max_tokens?: number;
+    stream?: boolean;
+  },
+  onEvent: (event: ChatStreamEvent) => void,
+  onComplete: () => void,
+  onError: (error: string) => void
+): Promise<string> {
+  const requestId = body.request_id;
+  const response = await fetch(`${BACKEND_URL}/api/conversations/${conversationId}/messages/stream`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    },
+    body: JSON.stringify({
+      ...body,
+      stream: true,
+    }),
+  });
+
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => ({}));
+    onError(errorBody.detail || `Request failed with status ${response.status}`);
+    onComplete();
+    return requestId;
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) {
+    onError("No response body available");
+    onComplete();
+    return requestId;
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || !trimmed.startsWith("data: ")) continue;
+
+        const dataStr = trimmed.slice(6);
+        try {
+          const event: ChatStreamEvent = JSON.parse(dataStr);
+
+          if (event.error) {
+            onError(event.error);
+            onComplete();
+            return requestId;
+          }
+
+          if (event.done) {
+            onComplete();
+            return requestId;
+          }
+
+          if (event.content) {
+            onEvent({ content: event.content, done: false });
+          }
+        } catch {
+          // Ignore malformed SSE lines
+        }
+      }
+    }
+  } catch (err) {
+    onError(err instanceof Error ? err.message : "Stream error");
+  } finally {
+    reader.releaseLock();
+  }
+
+  return requestId;
+}
+
+export async function stopConversationMessage(
+  conversationId: number,
+  requestId: string
+): Promise<{ stopped: boolean }> {
+  const response = await fetch(`${BACKEND_URL}/api/conversations/${conversationId}/messages/stop`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ request_id: requestId }),
+  });
+
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => ({}));
+    throw new Error(
+      errorBody.detail || `Request failed with status ${response.status}`
+    );
+  }
+
+  return response.json();
+}
+
 // ---------------------------------------------------------------------------
 // Agents
 // ---------------------------------------------------------------------------

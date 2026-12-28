@@ -32,8 +32,6 @@ export default function ChatPage() {
     sendMessage,
     stop,
     deleteMessage,
-    editAndResend,
-    clearError,
   } = useConversation();
 
   const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus | null>(null);

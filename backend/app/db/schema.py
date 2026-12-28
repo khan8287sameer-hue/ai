@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 CREATE_TABLES = [
     """
@@ -81,6 +81,17 @@ CREATE_TABLES = [
         content TEXT NOT NULL,
         source TEXT NOT NULL DEFAULT 'manual',
         importance INTEGER NOT NULL DEFAULT 5 CHECK (importance >= 1 AND importance <= 10),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS skills (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        instructions TEXT DEFAULT '',
+        is_enabled INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
@@ -268,4 +279,7 @@ INSERT_DEFAULT_SETTINGS = [
 
 INSERT_SCHEMA_VERSION = [
     "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (1, 'initial_schema')",
+    "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (2, 'agents_schema')",
+    "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (3, 'tools_schema')",
+    "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (4, 'skills_schema')",
 ]
