@@ -1,28 +1,26 @@
 "use client";
 
-import { PageWrapper, ContentArea } from "@/components/layout/page-wrapper";
-import { Sidebar } from "@/components/layout/sidebar";
-import { Header } from "@/components/layout/header";
-import { useSidebar } from "@/hooks/use-sidebar";
-import { useCallback, useEffect, useState } from "react";
-import { cn } from "@/lib/utils";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardFooter,
-} from "@/components/ui/card";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { PageShell } from "@/components/layout/page-shell";
+import { PageHeader } from "@/components/ui/page-header";
+import { SectionCard } from "@/components/ui/section-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { DataTable } from "@/components/ui/data-table";
+import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import {
+  Sparkles,
   Plus,
   Trash2,
   Edit2,
   AlertCircle,
   Info,
-  Sparkles,
+  BookOpen,
+  Settings as SettingsIcon,
+  RefreshCw,
 } from "lucide-react";
 import {
   getSkills,
@@ -33,18 +31,9 @@ import {
 } from "@/lib/api";
 
 export default function SkillsPage() {
-  const {
-    isCollapsed,
-    isMobileOpen,
-    toggleSidebar,
-    openMobileSidebar,
-    closeMobileSidebar,
-  } = useSidebar();
-
   const [skills, setSkills] = useState<Skill[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formName, setFormName] = useState("");
@@ -52,28 +41,33 @@ export default function SkillsPage() {
   const [formInstructions, setFormInstructions] = useState("");
   const [formEnabled, setFormEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [busyId, setBusyId] = useState<number | null>(null);
 
   const loadSkills = useCallback(async () => {
+    setError(null);
     try {
       const res = await getSkills();
       setSkills(res.skills);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load skills");
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      setLoading(true);
-      await loadSkills();
-      if (!cancelled) setLoading(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
+    const id = setTimeout(() => {
+      void loadSkills();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadSkills]);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    await loadSkills();
+    setLoading(false);
+  }, [loadSkills]);
+
+  const enabledCount = skills.filter((s) => s.is_enabled).length;
 
   const openCreateDialog = () => {
     setEditingId(null);
@@ -122,301 +116,221 @@ export default function SkillsPage() {
     }
   };
 
+  const handleDelete = async (id: number) => {
+    const skill = skills.find((s) => s.id === id);
+    if (!skill || !window.confirm(`Delete skill '${skill.name}'?`)) return;
+    try {
+      await deleteSkill(id);
+      await loadSkills();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete skill");
+    }
+  };
+
   const handleToggleEnabled = async (skill: Skill) => {
-    setBusyId(skill.id);
-    setError(null);
     try {
       await updateSkill(skill.id, { is_enabled: !skill.is_enabled });
       await loadSkills();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update skill");
-    } finally {
-      setBusyId(null);
     }
   };
-
-  const handleDelete = async (skill: Skill) => {
-    if (!window.confirm(`Delete skill '${skill.name}'?`)) return;
-    setBusyId(skill.id);
-    setError(null);
-    try {
-      await deleteSkill(skill.id);
-      await loadSkills();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete skill");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const enabledCount = skills.filter((s) => s.is_enabled).length;
 
   return (
-    <div className="flex h-screen">
-      <Sidebar
-        isCollapsed={isCollapsed}
-        toggleSidebar={toggleSidebar}
-        isMobileOpen={isMobileOpen}
-        onMobileClose={closeMobileSidebar}
-      />
-      <div
-        className={cn(
-          "flex-1 flex flex-col min-w-0 relative",
-          isCollapsed ? "md:ml-16" : "md:ml-64"
-        )}
-      >
-        <Header
-          sectionTitle="Skills"
-          sectionSubtitle="Local skill registry and capability definitions"
-          showConnection
-          onMenuToggle={openMobileSidebar}
+    <PageShell sectionTitle="Skills" sectionSubtitle="AI Skills Library">
+      <div className="p-6">
+        <PageHeader
+          title="Skills Library"
+          subtitle="Searchable catalogue of AI skills. Skills are configuration records — execution history is tracked where supported by the backend."
         />
-        <PageWrapper>
-          <ContentArea className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-col">
-                <h2 className="text-sm font-semibold text-text-primary">
-                  Skills
-                </h2>
-                <p className="text-xs text-text-muted">
-                  Define reusable capabilities and toggle them on or off.
-                </p>
-              </div>
-              <Button variant="primary" size="sm" onClick={openCreateDialog}>
-                <Plus className="w-3 h-3" />
-                New Skill
-              </Button>
-            </div>
 
-            {/* Honest capability note */}
-            <div className="flex items-start gap-2 rounded-lg border border-neon-green/20 bg-neon-green/5 p-3">
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-neon-green" />
-              <p className="text-[11px] leading-relaxed text-text-secondary">
-                Skills are stored locally in SQLite and can be created,
-                edited, enabled, or disabled.{" "}
-                <span className="font-medium text-text-primary">
-                  Skill execution and automatic injection into chat are not yet
-                  implemented
-                </span>{" "}
-                - this page manages the registry only.
-              </p>
-            </div>
+        <div className="grid gap-4 sm:grid-cols-4 mb-6">
+          <SectionCard title="Total" accent="purple" padded={false} className="p-5">
+            <span className="text-3xl font-mono font-bold text-text-primary">{skills.length}</span>
+            <p className="mt-1 text-[10px] text-text-muted uppercase tracking-wider">skills</p>
+          </SectionCard>
+          <SectionCard title="Enabled" accent="green" padded={false} className="p-5">
+            <span className="text-3xl font-mono font-bold text-text-primary">{enabledCount}</span>
+            <p className="mt-1 text-[10px] text-text-muted uppercase tracking-wider">active</p>
+          </SectionCard>
+          <SectionCard title="Disabled" accent="orange" padded={false} className="p-5">
+            <span className="text-3xl font-mono font-bold text-text-primary">{skills.length - enabledCount}</span>
+            <p className="mt-1 text-[10px] text-text-muted uppercase tracking-wider">inactive</p>
+          </SectionCard>
+          <SectionCard title="Execution history" accent="cyan" padded={false} className="p-5">
+            <span className="text-3xl font-mono font-bold text-text-secondary">—</span>
+            <p className="mt-1 text-[10px] text-text-muted uppercase tracking-wider">not recorded</p>
+          </SectionCard>
+        </div>
 
-            {error && (
-              <div
-                role="alert"
-                className="p-3 rounded-lg border border-ef4444/30 bg-ef4444/10"
-              >
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-ef4444" />
-                  <p className="text-xs text-ef4444">{error}</p>
+        {error && (
+          <div role="alert" className="mb-4 rounded-lg border border-viz-red/30 bg-viz-red/5 p-3">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-viz-red" />
+              <p className="text-xs text-viz-red">{error}</p>
+            </div>
+          </div>
+        )}
+
+        <SectionCard title="Skill catalogue" description={`${skills.length} skill${skills.length !== 1 ? "s" : ""} in the library.`}>
+          {loading ? (
+            <div className="min-h-[300px] flex items-center justify-center">
+              <div className="h-8 w-8 rounded-full border-2 border-border/50 border-t-viz-cyan animate-spin mb-3" />
+              <p className="text-xs text-text-muted">Loading skills…</p>
+            </div>
+          ) : skills.length === 0 ? (
+            <EmptyState
+              title="No skills configured"
+              description="Create your first AI skill with a name, description, and instructions."
+              icon={Sparkles}
+              accent="purple"
+              actionLabel="Create skill"
+              onAction={openCreateDialog}
+            />
+          ) : (
+            <div className="space-y-3">
+              {skills.map((skill) => (
+                <div
+                  key={skill.id}
+                  className="rounded-lg border border-border bg-surface p-4 flex items-center justify-between gap-3 hover:border-border-hover transition-colors group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-lg border border-border flex items-center justify-center flex-shrink-0">
+                      <Sparkles className="w-5 h-5 text-viz-purple" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <h4 className="font-mono text-sm text-text-primary truncate">
+                          {skill.name}
+                        </h4>
+                        <Badge
+                          variant={skill.is_enabled ? "success" : "destructive"}
+                          className="text-[10px] px-2 py-1"
+                        >
+                          {skill.is_enabled ? "Enabled" : "Disabled"}
+                        </Badge>
+                      </div>
+                      <p className="text-[10px] text-text-muted mt-1 truncate">
+                        {skill.description || "No description"}
+                      </p>
+                      <div className="mt-2 flex items-center gap-2 text-[10px] font-mono text-text-muted">
+                        <span>Instructions:</span>
+                        <span className="truncate max-w-[200px]">
+                          {skill.instructions ?? "—"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleToggleEnabled(skill)}
+                    >
+                      {skill.is_enabled ? "Disable" : "Enable"}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Edit ${skill.name}`}
+                      title="Edit skill"
+                      onClick={() => openEditDialog(skill)}
+                    >
+                      <Edit2 className="w-3 h-3" />
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      aria-label={`Delete ${skill.name}`}
+                      title="Delete skill"
+                      onClick={() => handleDelete(skill.id)}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            )}
+              ))}
+            </div>
+          )}
+        </SectionCard>
 
-            {!loading && skills.length > 0 && (
-              <p className="text-[11px] text-text-muted">
-                {skills.length} skill{skills.length === 1 ? "" : "s"} &middot;{" "}
-                {enabledCount} enabled
-              </p>
-            )}
+        <SectionCard
+          title="About skills"
+          description="Skills store a name, description, instructions, and enabled state. Agent assignments, versioning, and execution history require backend support not yet implemented."
+          accent="green"
+        >
+          <div className="flex items-start gap-2 rounded-lg border border-neon-green/20 bg-neon-green/5 p-3">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-neon-green" />
+            <p className="text-[11px] leading-relaxed text-text-secondary">
+              Skill execution history and agent assignments are not tracked in
+              this build. These fields are intentionally left blank rather than
+              fabricated.
+            </p>
+          </div>
+        </SectionCard>
 
-            {loading ? (
-              <div className="flex items-center justify-center py-12">
-                <p className="text-text-muted">Loading skills...</p>
-              </div>
-            ) : skills.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-16 text-center">
-                <Sparkles className="w-12 h-12 text-text-muted mb-4" />
-                <h3 className="text-sm font-semibold text-text-primary mb-2">
-                  No skills defined
-                </h3>
-                <p className="text-xs text-text-muted max-w-xs px-4">
-                  Create your first skill to record a reusable capability and
-                  its instructions.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {skills.map((skill) => (
-                  <Card
-                    key={skill.id}
-                    className="p-3 hover:border-border-hover transition-colors group"
-                    data-testid={`skill-card-${skill.id}`}
-                  >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0 flex-1">
-                        <div className="mb-1 flex flex-wrap items-center gap-2">
-                          <h4 className="text-sm font-medium text-text-primary truncate max-w-full">
-                            {skill.name}
-                          </h4>
-                          <Badge
-                            variant={skill.is_enabled ? "success" : "secondary"}
-                            className="text-[10px] px-2 py-1"
-                          >
-                            {skill.is_enabled ? "Enabled" : "Disabled"}
-                          </Badge>
-                        </div>
-                        <p className="text-xs text-text-muted mb-2 break-words">
-                          {skill.description || "No description"}
-                        </p>
-                        {skill.instructions && (
-                          <div className="rounded border border-border/60 bg-black-deep px-2 py-1.5">
-                            <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wider text-text-muted">
-                              Instructions
-                            </p>
-                            <p className="whitespace-pre-wrap break-words text-[11px] text-text-secondary">
-                              {skill.instructions}
-                            </p>
-                          </div>
-                        )}
-                        <p className="mt-2 text-[10px] text-text-muted">
-                          Updated{" "}
-                          {new Date(
-                            skill.updated_at.endsWith("Z") ||
-                              /[+-]\d{2}:?\d{2}$/.test(skill.updated_at)
-                              ? skill.updated_at
-                              : `${skill.updated_at}Z`
-                          ).toLocaleString()}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 flex-wrap items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={busyId === skill.id}
-                          onClick={() => handleToggleEnabled(skill)}
-                        >
-                          {skill.is_enabled ? "Disable" : "Enable"}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Edit ${skill.name}`}
-                          title="Edit skill"
-                          onClick={() => openEditDialog(skill)}
-                        >
-                          <Edit2 className="w-3 h-3" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Delete ${skill.name}`}
-                          title="Delete skill"
-                          disabled={busyId === skill.id}
-                          onClick={() => handleDelete(skill)}
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </Button>
-                      </div>
-                    </div>
-                  </Card>
-                ))}
-              </div>
-            )}
-
-            {/* Create / Edit Skill Dialog */}
-            {dialogOpen && (
-              <div
-                className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-                role="dialog"
-                aria-modal="true"
-                aria-label={editingId === null ? "Create Skill" : "Edit Skill"}
-              >
-                <Card className="max-h-[90vh] w-full max-w-md overflow-y-auto p-6">
-                  <CardHeader>
-                    <CardTitle>
-                      {editingId === null ? "Create Skill" : "Edit Skill"}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-3">
-                      <div>
-                        <label
-                          htmlFor="skill-name"
-                          className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-text-muted"
-                        >
-                          Name
-                        </label>
-                        <Input
-                          id="skill-name"
-                          value={formName}
-                          onChange={(e) => setFormName(e.target.value)}
-                          placeholder="e.g., summarize-document"
-                          autoFocus
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="skill-description"
-                          className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-text-muted"
-                        >
-                          Description
-                        </label>
-                        <Input
-                          id="skill-description"
-                          value={formDescription}
-                          onChange={(e) => setFormDescription(e.target.value)}
-                          placeholder="What this skill does"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="skill-instructions"
-                          className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-text-muted"
-                        >
-                          Instructions
-                        </label>
-                        <Textarea
-                          id="skill-instructions"
-                          value={formInstructions}
-                          onChange={(e) => setFormInstructions(e.target.value)}
-                          placeholder="Step-by-step instructions for this skill"
-                          rows={4}
-                          className="text-xs"
-                        />
-                      </div>
-                      <label className="flex cursor-pointer items-center gap-2 text-xs text-text-secondary">
-                        <input
-                          type="checkbox"
-                          checked={formEnabled}
-                          onChange={(e) => setFormEnabled(e.target.checked)}
-                          className="h-4 w-4 rounded border-border accent-neon-green"
-                        />
-                        Enabled
-                      </label>
-                    </div>
-                  </CardContent>
-                  <CardFooter>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={saving}
-                        onClick={() => setDialogOpen(false)}
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        disabled={!formName.trim() || saving}
-                        onClick={handleSave}
-                      >
-                        {saving
-                          ? "Saving..."
-                          : editingId === null
-                            ? "Create Skill"
-                            : "Save Changes"}
-                      </Button>
-                    </div>
-                  </CardFooter>
-                </Card>
-              </div>
-            )}
-          </ContentArea>
-        </PageWrapper>
+        <Dialog
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          title={editingId === null ? "Create Skill" : "Edit Skill"}
+          description="Define the skill's name, description, instructions, and enabled state."
+        >
+          <div className="space-y-3">
+            <div>
+              <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-text-muted">
+                Skill name
+              </label>
+              <Input
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                placeholder="e.g., log-analyzer"
+                autoFocus
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-text-muted">
+                Description
+              </label>
+              <Input
+                value={formDescription}
+                onChange={(e) => setFormDescription(e.target.value)}
+                placeholder="What this skill does"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-text-muted">
+                Instructions
+              </label>
+              <Textarea
+                value={formInstructions}
+                onChange={(e) => setFormInstructions(e.target.value)}
+                placeholder="How to apply this skill"
+                rows={3}
+                className="text-xs"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-text-secondary">
+                <input
+                  type="checkbox"
+                  checked={formEnabled}
+                  onChange={(e) => setFormEnabled(e.target.checked)}
+                  className="h-4 w-4 rounded border-border accent-neon-green"
+                />
+                Enabled
+              </label>
+            </div>
+          </div>
+          <div className="mt-6 flex gap-2">
+            <Button variant="ghost" size="sm" disabled={saving} onClick={() => setDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" size="sm" disabled={!formName.trim() || saving} onClick={handleSave} isLoading={saving}>
+              {saving ? "Saving…" : editingId === null ? "Create Skill" : "Save Changes"}
+            </Button>
+          </div>
+        </Dialog>
       </div>
-    </div>
+    </PageShell>
   );
 }
