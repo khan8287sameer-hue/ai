@@ -449,3 +449,428 @@ class SearchResult(BaseModel):
 class SearchResponse(BaseModel):
     results: List[SearchResult]
     total: int
+
+
+# ============================================================================
+# Cybersecurity Ecosystem Models (schema v9)
+# ============================================================================
+
+# ---------------------------------------------------------------------------
+# Security Scope (global security policies)
+# ---------------------------------------------------------------------------
+
+class CyberSecurityScopeBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = ""
+    default_policy: str = Field("local_lab_only", pattern="^(local_lab_only|authorized_external|restricted)$")
+    allow_passive_recon: bool = True
+    allow_active_testing: bool = False
+    allow_destructive_testing: bool = False
+    allow_external_targets: bool = False
+    max_assessment_duration_seconds: int = Field(3600, ge=60, le=86400)
+    rate_limit_requests_per_minute: int = Field(60, ge=1, le=10000)
+
+
+class CyberSecurityScopeCreate(CyberSecurityScopeBase):
+    pass
+
+
+class CyberSecurityScopeUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    description: Optional[str] = None
+    default_policy: Optional[str] = Field(None, pattern="^(local_lab_only|authorized_external|restricted)$")
+    allow_passive_recon: Optional[bool] = None
+    allow_active_testing: Optional[bool] = None
+    allow_destructive_testing: Optional[bool] = None
+    allow_external_targets: Optional[bool] = None
+    max_assessment_duration_seconds: Optional[int] = Field(None, ge=60, le=86400)
+    rate_limit_requests_per_minute: Optional[int] = Field(None, ge=1, le=10000)
+
+
+class CyberSecurityScopeResponse(CyberSecurityScopeBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class CyberSecurityScopeListResponse(BaseModel):
+    scopes: List[CyberSecurityScopeResponse]
+    total: int
+
+
+# ---------------------------------------------------------------------------
+# Assessments
+# ---------------------------------------------------------------------------
+
+class CyberAssessmentBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    description: Optional[str] = ""
+    domain: str = Field(..., pattern="^(reconnaissance|web_app_security|vulnerability_assessment|network_security|source_code_security|cloud_infrastructure|osint_threat_intel|digital_forensics|malware_analysis|security_automation)$")
+    target: str = Field(..., min_length=1)
+    authorized_scope: str = Field("local_lab", pattern="^(local_lab|user_owned|authorized_external)$")
+    excluded_targets: Optional[List[str]] = Field(default_factory=list)
+    permitted_operations: Optional[List[str]] = Field(default_factory=list)
+    rate_limit_per_minute: int = Field(60, ge=1, le=10000)
+    max_duration_seconds: int = Field(3600, ge=60, le=86400)
+    network_permission: bool = False
+
+
+class CyberAssessmentCreate(CyberAssessmentBase):
+    pass
+
+
+class CyberAssessmentUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=200)
+    description: Optional[str] = None
+    domain: Optional[str] = Field(None, pattern="^(reconnaissance|web_app_security|vulnerability_assessment|network_security|source_code_security|cloud_infrastructure|osint_threat_intel|digital_forensics|malware_analysis|security_automation)$")
+    target: Optional[str] = Field(None, min_length=1)
+    authorized_scope: Optional[str] = Field(None, pattern="^(local_lab|user_owned|authorized_external)$")
+    excluded_targets: Optional[List[str]] = None
+    permitted_operations: Optional[List[str]] = None
+    rate_limit_per_minute: Optional[int] = Field(None, ge=1, le=10000)
+    max_duration_seconds: Optional[int] = Field(None, ge=60, le=86400)
+    network_permission: Optional[bool] = None
+    status: Optional[str] = Field(None, pattern="^(planned|approved|running|completed|cancelled|expired)$")
+    approval_state: Optional[str] = Field(None, pattern="^(pending|approved|rejected|expired|cancelled)$")
+
+
+class CyberAssessmentResponse(CyberAssessmentBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    status: str
+    approval_state: str
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+
+
+class CyberAssessmentListResponse(BaseModel):
+    assessments: List[CyberAssessmentResponse]
+    total: int
+
+
+# ---------------------------------------------------------------------------
+# Assessment Scopes
+# ---------------------------------------------------------------------------
+
+class CyberAssessmentScopeBase(BaseModel):
+    assessment_id: str
+    target_pattern: str = Field(..., min_length=1)
+    is_excluded: bool = False
+    permitted_operations: Optional[List[str]] = Field(default_factory=list)
+    requires_approval: bool = True
+    network_access: bool = False
+
+
+class CyberAssessmentScopeCreate(CyberAssessmentScopeBase):
+    pass
+
+
+class CyberAssessmentScopeResponse(CyberAssessmentScopeBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    created_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Findings
+# ---------------------------------------------------------------------------
+
+class CyberFindingBase(BaseModel):
+    assessment_id: Optional[str] = None
+    tool_id: Optional[int] = None
+    skill_id: Optional[int] = None
+    domain: str = Field(..., pattern="^(reconnaissance|web_app_security|vulnerability_assessment|network_security|source_code_security|cloud_infrastructure|osint_threat_intel|digital_forensics|malware_analysis|security_automation)$")
+    title: str = Field(..., min_length=1, max_length=200)
+    description: str = Field(..., min_length=1)
+    risk_level: str = Field("medium", pattern="^(low|medium|high|critical)$")
+    cvss_score: Optional[float] = Field(None, ge=0, le=10)
+    cvss_vector: Optional[str] = None
+    deduplication_key: str = Field(..., min_length=1)
+    evidence: Optional[List[str]] = Field(default_factory=list)
+    remediation: Optional[str] = ""
+    source_tool: Optional[str] = ""
+    source_skill: Optional[str] = ""
+    status: str = Field("open", pattern="^(open|false_positive|resolved|accepted)$")
+
+
+class CyberFindingCreate(CyberFindingBase):
+    pass
+
+
+class CyberFindingUpdate(BaseModel):
+    title: Optional[str] = Field(None, min_length=1, max_length=200)
+    description: Optional[str] = Field(None, min_length=1)
+    risk_level: Optional[str] = Field(None, pattern="^(low|medium|high|critical)$")
+    cvss_score: Optional[float] = Field(None, ge=0, le=10)
+    cvss_vector: Optional[str] = None
+    evidence: Optional[List[str]] = None
+    remediation: Optional[str] = None
+    status: Optional[str] = Field(None, pattern="^(open|false_positive|resolved|accepted)$")
+
+
+class CyberFindingResponse(CyberFindingBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class CyberFindingListResponse(BaseModel):
+    findings: List[CyberFindingResponse]
+    total: int
+
+
+# ---------------------------------------------------------------------------
+# Cyber Tools (registry)
+# ---------------------------------------------------------------------------
+
+class CyberToolBase(BaseModel):
+    tool_id: str = Field(..., min_length=1, max_length=100)
+    name: str = Field(..., min_length=1, max_length=200)
+    category: str = Field(..., pattern="^(reconnaissance|web_app_security|vulnerability_assessment|network_security|source_code_security|cloud_infrastructure|osint_threat_intel|digital_forensics|malware_analysis|security_automation|utility)$")
+    description: Optional[str] = ""
+    version: Optional[str] = ""
+    os_compatibility: Optional[List[str]] = Field(default_factory=list)
+    required_permissions: Optional[List[str]] = Field(default_factory=list)
+    input_schema: Optional[Dict[str, Any]] = Field(default_factory=dict)
+    output_schema: Optional[Dict[str, Any]] = Field(default_factory=dict)
+    risk_classification: str = Field("medium", pattern="^(low|medium|high|critical)$")
+    network_requirements: Optional[List[str]] = Field(default_factory=list)
+    execution_method: str = Field("powershell", pattern="^(powershell|cmd|docker|windows_sandbox|vm|python|binary)$")
+    documentation: Optional[str] = ""
+
+
+class CyberToolCreate(CyberToolBase):
+    pass
+
+
+class CyberToolUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=200)
+    category: Optional[str] = Field(None, pattern="^(reconnaissance|web_app_security|vulnerability_assessment|network_security|source_code_security|cloud_infrastructure|osint_threat_intel|digital_forensics|malware_analysis|security_automation|utility)$")
+    description: Optional[str] = None
+    version: Optional[str] = None
+    installation_status: Optional[str] = Field(None, pattern="^(installed|not_installed|unknown|unavailable)$")
+    availability_status: Optional[str] = Field(None, pattern="^(available|unavailable|unknown)$")
+    os_compatibility: Optional[List[str]] = None
+    required_permissions: Optional[List[str]] = None
+    input_schema: Optional[Dict[str, Any]] = None
+    output_schema: Optional[Dict[str, Any]] = None
+    risk_classification: Optional[str] = Field(None, pattern="^(low|medium|high|critical)$")
+    network_requirements: Optional[List[str]] = None
+    execution_method: Optional[str] = Field(None, pattern="^(powershell|cmd|docker|windows_sandbox|vm|python|binary)$")
+    documentation: Optional[str] = None
+    test_status: Optional[str] = Field(None, pattern="^(untested|tested|failed)$")
+
+
+class CyberToolResponse(CyberToolBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    installation_status: str
+    availability_status: str
+    detected_at: Optional[datetime] = None
+    test_status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class CyberToolListResponse(BaseModel):
+    tools: List[CyberToolResponse]
+    total: int
+
+
+# ---------------------------------------------------------------------------
+# Tool Executions
+# ---------------------------------------------------------------------------
+
+class CyberToolExecutionBase(BaseModel):
+    tool_id: int
+    assessment_id: Optional[str] = None
+    command: str = Field(..., min_length=1)
+    adapter_used: str = Field("powershell", pattern="^(powershell|cmd|docker|windows_sandbox|vm|python|binary)$")
+    status: str = Field("pending", pattern="^(pending|completed|error|timeout|cancelled)$")
+    exit_code: Optional[int] = None
+    output: Optional[str] = None
+    error_output: Optional[str] = None
+    execution_time_ms: Optional[int] = None
+    isolation_level: str = Field("application", pattern="^(application|windows_sandbox|docker|vm|none)$")
+    approved: bool = False
+    approval_id: Optional[int] = None
+
+
+class CyberToolExecutionCreate(CyberToolExecutionBase):
+    pass
+
+
+class CyberToolExecutionResponse(CyberToolExecutionBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    started_at: datetime
+    completed_at: Optional[datetime] = None
+
+
+# ---------------------------------------------------------------------------
+# Cyber Skills
+# ---------------------------------------------------------------------------
+
+class CyberSkillBase(BaseModel):
+    skill_id: str = Field(..., min_length=1, max_length=100)
+    name: str = Field(..., min_length=1, max_length=200)
+    category: str = Field(..., pattern="^(reconnaissance|web_app_security|vulnerability_assessment|network_security|source_code_security|cloud_infrastructure|osint_threat_intel|digital_forensics|malware_analysis|security_automation|reporting)$")
+    objective: str = Field(..., min_length=1)
+    description: Optional[str] = ""
+    required_tools: Optional[List[str]] = Field(default_factory=list)
+    required_permissions: Optional[List[str]] = Field(default_factory=list)
+    input_parameters: Optional[List[str]] = Field(default_factory=list)
+    execution_workflow: Optional[List[str]] = Field(default_factory=list)
+    expected_outputs: Optional[List[str]] = Field(default_factory=list)
+    safety_boundaries: Optional[List[str]] = Field(default_factory=list)
+    validation_criteria: Optional[List[str]] = Field(default_factory=list)
+    references: Optional[List[str]] = Field(default_factory=list)
+    version: Optional[str] = "1.0.0"
+
+
+class CyberSkillCreate(CyberSkillBase):
+    pass
+
+
+class CyberSkillUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=200)
+    category: Optional[str] = Field(None, pattern="^(reconnaissance|web_app_security|vulnerability_assessment|network_security|source_code_security|cloud_infrastructure|osint_threat_intel|digital_forensics|malware_analysis|security_automation|reporting)$")
+    objective: Optional[str] = Field(None, min_length=1)
+    description: Optional[str] = None
+    required_tools: Optional[List[str]] = None
+    required_permissions: Optional[List[str]] = None
+    input_parameters: Optional[List[str]] = None
+    execution_workflow: Optional[List[str]] = None
+    expected_outputs: Optional[List[str]] = None
+    safety_boundaries: Optional[List[str]] = None
+    validation_criteria: Optional[List[str]] = None
+    references: Optional[List[str]] = None
+    version: Optional[str] = None
+    is_enabled: Optional[bool] = None
+
+
+class CyberSkillResponse(CyberSkillBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    is_enabled: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class CyberSkillListResponse(BaseModel):
+    skills: List[CyberSkillResponse]
+    total: int
+
+
+# ---------------------------------------------------------------------------
+# Skill Executions
+# ---------------------------------------------------------------------------
+
+class CyberSkillExecutionBase(BaseModel):
+    skill_id: int
+    assessment_id: Optional[str] = None
+    input_data: Optional[Dict[str, Any]] = Field(default_factory=dict)
+    status: str = Field("pending", pattern="^(pending|running|completed|error|cancelled)$")
+    output_data: Optional[Dict[str, Any]] = Field(default_factory=dict)
+    findings_generated: int = Field(0, ge=0)
+
+
+class CyberSkillExecutionCreate(CyberSkillExecutionBase):
+    pass
+
+
+class CyberSkillExecutionResponse(CyberSkillExecutionBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    started_at: datetime
+    completed_at: Optional[datetime] = None
+
+
+# ---------------------------------------------------------------------------
+# Threat Intelligence
+# ---------------------------------------------------------------------------
+
+class CyberThreatIntelBase(BaseModel):
+    ioc_type: str = Field(..., pattern="^(ip|domain|url|hash|email|certificate)$")
+    ioc_value: str = Field(..., min_length=1)
+    reputation_score: Optional[float] = Field(None, ge=0, le=100)
+    reputation_label: Optional[str] = "unknown"
+    source: str = Field(..., min_length=1)
+    confidence: Optional[float] = Field(0.0, ge=0, le=1)
+    tags: Optional[List[str]] = Field(default_factory=list)
+    evidence: Optional[Dict[str, Any]] = Field(default_factory=dict)
+    expires_at: Optional[str] = None
+
+
+class CyberThreatIntelCreate(CyberThreatIntelBase):
+    pass
+
+
+class CyberThreatIntelResponse(CyberThreatIntelBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    retrieved_at: datetime
+
+
+class CyberThreatIntelListResponse(BaseModel):
+    records: List[CyberThreatIntelResponse]
+    total: int
+
+
+class CyberThreatIntelUpdate(BaseModel):
+    reputation_score: Optional[float] = Field(None, ge=0, le=100)
+    reputation_label: Optional[str] = None
+    confidence: Optional[float] = Field(None, ge=0, le=1)
+    tags: Optional[List[str]] = None
+    evidence: Optional[Dict[str, Any]] = None
+    expires_at: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Asset Inventory
+# ---------------------------------------------------------------------------
+
+class CyberAssetInventoryBase(BaseModel):
+    assessment_id: Optional[str] = None
+    asset_type: str = Field(..., pattern="^(domain|subdomain|ip|hostname|service|technology|certificate)$")
+    asset_value: str = Field(..., min_length=1)
+    parent_asset_id: Optional[int] = None
+    ports: Optional[List[str]] = Field(default_factory=list)
+    services: Optional[List[str]] = Field(default_factory=list)
+    technologies: Optional[List[str]] = Field(default_factory=list)
+    certificate_info: Optional[Dict[str, Any]] = Field(default_factory=dict)
+    geolocation: Optional[Dict[str, Any]] = Field(default_factory=dict)
+
+
+class CyberAssetInventoryCreate(CyberAssetInventoryBase):
+    pass
+
+
+class CyberAssetInventoryUpdate(BaseModel):
+    asset_value: Optional[str] = Field(None, min_length=1)
+    parent_asset_id: Optional[int] = None
+    ports: Optional[List[str]] = None
+    services: Optional[List[str]] = None
+    technologies: Optional[List[str]] = None
+    certificate_info: Optional[Dict[str, Any]] = None
+    geolocation: Optional[Dict[str, Any]] = None
+    last_seen: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class CyberAssetInventoryResponse(CyberAssetInventoryBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    first_discovered: datetime
+    last_seen: datetime
+    is_active: bool
+
+
+class CyberAssetInventoryListResponse(BaseModel):
+    assets: List[CyberAssetInventoryResponse]
+    total: int

@@ -1747,3 +1747,1437 @@ def close_connection() -> None:
     """Close thread-local connection."""
     from app.db.session import close_connection as _cc
     _cc()
+
+
+# ============================================================================
+# Cybersecurity Ecosystem - Security Scopes
+# ============================================================================
+
+def create_security_scope(
+    name: str,
+    description: str = "",
+    default_policy: str = "local_lab_only",
+    allow_passive_recon: bool = True,
+    allow_active_testing: bool = False,
+    allow_destructive_testing: bool = False,
+    allow_external_targets: bool = False,
+    max_assessment_duration_seconds: int = 3600,
+    rate_limit_requests_per_minute: int = 60,
+) -> dict:
+    """Create a new security scope policy."""
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO cyber_security_scopes
+            (name, description, default_policy, allow_passive_recon,
+             allow_active_testing, allow_destructive_testing,
+             allow_external_targets, max_assessment_duration_seconds,
+             rate_limit_requests_per_minute, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+            """,
+            (
+                name, description, default_policy,
+                1 if allow_passive_recon else 0,
+                1 if allow_active_testing else 0,
+                1 if allow_destructive_testing else 0,
+                1 if allow_external_targets else 0,
+                max_assessment_duration_seconds,
+                rate_limit_requests_per_minute,
+            ),
+        )
+        scope_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM cyber_security_scopes WHERE id = ?", (scope_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def get_security_scope(scope_id: int) -> Optional[dict]:
+    """Get a security scope by ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM cyber_security_scopes WHERE id = ?", (scope_id,)
+    ).fetchone()
+    return _row_to_dict(row) if row else None
+
+
+def list_security_scopes() -> List[dict]:
+    """List all security scopes ordered by created_at DESC."""
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM cyber_security_scopes ORDER BY created_at DESC"
+    ).fetchall()
+    return [_row_to_dict(r) for r in rows]
+
+
+def update_security_scope(
+    scope_id: int,
+    name: Optional[str] = None,
+    description: Optional[str] = None,
+    default_policy: Optional[str] = None,
+    allow_passive_recon: Optional[bool] = None,
+    allow_active_testing: Optional[bool] = None,
+    allow_destructive_testing: Optional[bool] = None,
+    allow_external_targets: Optional[bool] = None,
+    max_assessment_duration_seconds: Optional[int] = None,
+    rate_limit_requests_per_minute: Optional[int] = None,
+) -> Optional[dict]:
+    """Update a security scope."""
+    updates = []
+    params: List[Any] = []
+    if name is not None:
+        updates.append("name = ?")
+        params.append(name)
+    if description is not None:
+        updates.append("description = ?")
+        params.append(description)
+    if default_policy is not None:
+        updates.append("default_policy = ?")
+        params.append(default_policy)
+    if allow_passive_recon is not None:
+        updates.append("allow_passive_recon = ?")
+        params.append(1 if allow_passive_recon else 0)
+    if allow_active_testing is not None:
+        updates.append("allow_active_testing = ?")
+        params.append(1 if allow_active_testing else 0)
+    if allow_destructive_testing is not None:
+        updates.append("allow_destructive_testing = ?")
+        params.append(1 if allow_destructive_testing else 0)
+    if allow_external_targets is not None:
+        updates.append("allow_external_targets = ?")
+        params.append(1 if allow_external_targets else 0)
+    if max_assessment_duration_seconds is not None:
+        updates.append("max_assessment_duration_seconds = ?")
+        params.append(max_assessment_duration_seconds)
+    if rate_limit_requests_per_minute is not None:
+        updates.append("rate_limit_requests_per_minute = ?")
+        params.append(rate_limit_requests_per_minute)
+    if not updates:
+        return get_security_scope(scope_id)
+    updates.append("updated_at = datetime('now')")
+    params.append(scope_id)
+
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE cyber_security_scopes SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_security_scope(scope_id)
+
+
+def delete_security_scope(scope_id: int) -> bool:
+    """Delete a security scope."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id FROM cyber_security_scopes WHERE id = ?", (scope_id,)
+    ).fetchone()
+    if not row:
+        return False
+    with transaction() as conn:
+        conn.execute("DELETE FROM cyber_security_scopes WHERE id = ?", (scope_id,))
+    return True
+
+
+# ============================================================================
+# Cybersecurity Assessments
+# ============================================================================
+
+def create_assessment(
+    name: str,
+    domain: str,
+    target: str,
+    description: str = "",
+    authorized_scope: str = "local_lab",
+    excluded_targets: Optional[List[str]] = None,
+    permitted_operations: Optional[List[str]] = None,
+    rate_limit_per_minute: int = 60,
+    max_duration_seconds: int = 3600,
+    network_permission: bool = False,
+    created_by: str = "user",
+) -> dict:
+    """Create a new security assessment."""
+    import uuid
+    if excluded_targets is None:
+        excluded_targets = []
+    if permitted_operations is None:
+        permitted_operations = []
+    assessment_id = "asmt-" + uuid.uuid4().hex[:12]
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO cyber_assessments
+            (id, name, description, domain, target, authorized_scope,
+             excluded_targets, permitted_operations, rate_limit_per_minute,
+             max_duration_seconds, network_permission, created_by,
+             status, approval_state, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', 'pending',
+                    datetime('now'), datetime('now'))
+            """,
+            (
+                assessment_id, name, description, domain, target,
+                authorized_scope, json.dumps(excluded_targets),
+                json.dumps(permitted_operations), rate_limit_per_minute,
+                max_duration_seconds, 1 if network_permission else 0,
+                created_by,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM cyber_assessments WHERE id = ?", (assessment_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def get_assessment(assessment_id: str) -> Optional[dict]:
+    """Get an assessment by ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM cyber_assessments WHERE id = ?", (assessment_id,)
+    ).fetchone()
+    if row:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "excluded_targets", [])
+        _parse_json_field(result, "permitted_operations", [])
+        return result
+    return None
+
+
+def list_assessments(
+    domain: Optional[str] = None,
+    status: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> List[dict]:
+    """List assessments with optional filtering."""
+    conditions = []
+    params: List[Any] = []
+    if domain is not None:
+        conditions.append("domain = ?")
+        params.append(domain)
+    if status is not None:
+        conditions.append("status = ?")
+        params.append(status)
+    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    params.extend([limit, offset])
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT * FROM cyber_assessments
+        WHERE {where_clause}
+        ORDER BY created_at DESC
+        LIMIT ? OFFSET ?
+        """,
+        params,
+    ).fetchall()
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "excluded_targets", [])
+        _parse_json_field(result, "permitted_operations", [])
+        results.append(result)
+    return results
+
+
+def update_assessment(
+    assessment_id: str,
+    name: Optional[str] = None,
+    description: Optional[str] = None,
+    domain: Optional[str] = None,
+    target: Optional[str] = None,
+    authorized_scope: Optional[str] = None,
+    excluded_targets: Optional[List[str]] = None,
+    permitted_operations: Optional[List[str]] = None,
+    rate_limit_per_minute: Optional[int] = None,
+    max_duration_seconds: Optional[int] = None,
+    network_permission: Optional[bool] = None,
+    status: Optional[str] = None,
+    approval_state: Optional[str] = None,
+    started_at: Optional[str] = None,
+    completed_at: Optional[str] = None,
+) -> Optional[dict]:
+    """Update an assessment."""
+    updates = []
+    params: List[Any] = []
+    if name is not None:
+        updates.append("name = ?")
+        params.append(name)
+    if description is not None:
+        updates.append("description = ?")
+        params.append(description)
+    if domain is not None:
+        updates.append("domain = ?")
+        params.append(domain)
+    if target is not None:
+        updates.append("target = ?")
+        params.append(target)
+    if authorized_scope is not None:
+        updates.append("authorized_scope = ?")
+        params.append(authorized_scope)
+    if excluded_targets is not None:
+        updates.append("excluded_targets = ?")
+        params.append(json.dumps(excluded_targets))
+    if permitted_operations is not None:
+        updates.append("permitted_operations = ?")
+        params.append(json.dumps(permitted_operations))
+    if rate_limit_per_minute is not None:
+        updates.append("rate_limit_per_minute = ?")
+        params.append(rate_limit_per_minute)
+    if max_duration_seconds is not None:
+        updates.append("max_duration_seconds = ?")
+        params.append(max_duration_seconds)
+    if network_permission is not None:
+        updates.append("network_permission = ?")
+        params.append(1 if network_permission else 0)
+    if status is not None:
+        updates.append("status = ?")
+        params.append(status)
+    if approval_state is not None:
+        updates.append("approval_state = ?")
+        params.append(approval_state)
+    if started_at is not None:
+        updates.append("started_at = ?")
+        params.append(started_at)
+    if completed_at is not None:
+        updates.append("completed_at = ?")
+        params.append(completed_at)
+    if not updates:
+        return get_assessment(assessment_id)
+    updates.append("updated_at = datetime('now')")
+    params.append(assessment_id)
+
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE cyber_assessments SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_assessment(assessment_id)
+
+
+def delete_assessment(assessment_id: str) -> bool:
+    """Delete an assessment."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id FROM cyber_assessments WHERE id = ?", (assessment_id,)
+    ).fetchone()
+    if not row:
+        return False
+    with transaction() as conn:
+        conn.execute(
+            "DELETE FROM cyber_assessment_scopes WHERE assessment_id = ?",
+            (assessment_id,),
+        )
+        conn.execute(
+            "DELETE FROM cyber_findings WHERE assessment_id = ?",
+            (assessment_id,),
+        )
+        conn.execute(
+            "DELETE FROM cyber_skill_executions WHERE assessment_id = ?",
+            (assessment_id,),
+        )
+        conn.execute(
+            "DELETE FROM cyber_tool_executions WHERE assessment_id = ?",
+            (assessment_id,),
+        )
+        conn.execute(
+            "DELETE FROM cyber_asset_inventory WHERE assessment_id = ?",
+            (assessment_id,),
+        )
+        conn.execute(
+            "DELETE FROM cyber_assessments WHERE id = ?", (assessment_id,)
+        )
+    return True
+
+
+# ============================================================================
+# Assessment Scopes
+# ============================================================================
+
+def create_assessment_scope(
+    assessment_id: str,
+    target_pattern: str,
+    is_excluded: bool = False,
+    permitted_operations: Optional[List[str]] = None,
+    requires_approval: bool = True,
+    network_access: bool = False,
+) -> dict:
+    """Create an assessment scope rule."""
+    if permitted_operations is None:
+        permitted_operations = []
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO cyber_assessment_scopes
+            (assessment_id, target_pattern, is_excluded,
+             permitted_operations, requires_approval, network_access,
+             created_at)
+            VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+            """,
+            (
+                assessment_id, target_pattern, 1 if is_excluded else 0,
+                json.dumps(permitted_operations),
+                1 if requires_approval else 0,
+                1 if network_access else 0,
+            ),
+        )
+        scope_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM cyber_assessment_scopes WHERE id = ?", (scope_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def list_assessment_scopes(assessment_id: str) -> List[dict]:
+    """List scope rules for an assessment."""
+    conn = get_connection()
+    rows = conn.execute(
+        """
+        SELECT * FROM cyber_assessment_scopes
+        WHERE assessment_id = ?
+        ORDER BY created_at DESC
+        """,
+        (assessment_id,),
+    ).fetchall()
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "permitted_operations", [])
+        results.append(result)
+    return results
+
+
+# ============================================================================
+# Cybersecurity Findings
+# ============================================================================
+
+def create_finding(
+    title: str,
+    description: str,
+    domain: str,
+    deduplication_key: str,
+    assessment_id: Optional[str] = None,
+    tool_id: Optional[int] = None,
+    skill_id: Optional[int] = None,
+    risk_level: str = "medium",
+    cvss_score: Optional[float] = None,
+    cvss_vector: Optional[str] = None,
+    evidence: Optional[List[str]] = None,
+    remediation: Optional[str] = "",
+    source_tool: Optional[str] = "",
+    source_skill: Optional[str] = "",
+    status: str = "open",
+) -> dict:
+    """Create a new security finding."""
+    import uuid
+    if evidence is None:
+        evidence = []
+    finding_id = "finding-" + uuid.uuid4().hex[:12]
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO cyber_findings
+            (id, assessment_id, tool_id, skill_id, domain, title, description,
+             risk_level, cvss_score, cvss_vector, deduplication_key,
+             evidence, remediation, source_tool, source_skill, status,
+             created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    datetime('now'), datetime('now'))
+            """,
+            (
+                finding_id, assessment_id, tool_id, skill_id, domain,
+                title, description, risk_level, cvss_score, cvss_vector,
+                deduplication_key, json.dumps(evidence), remediation,
+                source_tool or "", source_skill or "", status,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM cyber_findings WHERE id = ?", (finding_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def get_finding(finding_id: str) -> Optional[dict]:
+    """Get a finding by ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM cyber_findings WHERE id = ?", (finding_id,)
+    ).fetchone()
+    if row:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "evidence", [])
+        return result
+    return None
+
+
+def list_findings(
+    assessment_id: Optional[str] = None,
+    domain: Optional[str] = None,
+    risk_level: Optional[str] = None,
+    status: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> List[dict]:
+    """List findings with optional filtering."""
+    conditions = []
+    params: List[Any] = []
+    if assessment_id is not None:
+        conditions.append("assessment_id = ?")
+        params.append(assessment_id)
+    if domain is not None:
+        conditions.append("domain = ?")
+        params.append(domain)
+    if risk_level is not None:
+        conditions.append("risk_level = ?")
+        params.append(risk_level)
+    if status is not None:
+        conditions.append("status = ?")
+        params.append(status)
+    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    params.extend([limit, offset])
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT * FROM cyber_findings
+        WHERE {where_clause}
+        ORDER BY created_at DESC
+        LIMIT ? OFFSET ?
+        """,
+        params,
+    ).fetchall()
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "evidence", [])
+        results.append(result)
+    return results
+
+
+def update_finding(
+    finding_id: str,
+    title: Optional[str] = None,
+    description: Optional[str] = None,
+    risk_level: Optional[str] = None,
+    cvss_score: Optional[float] = None,
+    cvss_vector: Optional[str] = None,
+    evidence: Optional[List[str]] = None,
+    remediation: Optional[str] = None,
+    status: Optional[str] = None,
+) -> Optional[dict]:
+    """Update a finding."""
+    updates = []
+    params: List[Any] = []
+    if title is not None:
+        updates.append("title = ?")
+        params.append(title)
+    if description is not None:
+        updates.append("description = ?")
+        params.append(description)
+    if risk_level is not None:
+        updates.append("risk_level = ?")
+        params.append(risk_level)
+    if cvss_score is not None:
+        updates.append("cvss_score = ?")
+        params.append(cvss_score)
+    if cvss_vector is not None:
+        updates.append("cvss_vector = ?")
+        params.append(cvss_vector)
+    if evidence is not None:
+        updates.append("evidence = ?")
+        params.append(json.dumps(evidence))
+    if remediation is not None:
+        updates.append("remediation = ?")
+        params.append(remediation)
+    if status is not None:
+        updates.append("status = ?")
+        params.append(status)
+    if not updates:
+        return get_finding(finding_id)
+    updates.append("updated_at = datetime('now')")
+    params.append(finding_id)
+
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE cyber_findings SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_finding(finding_id)
+
+
+# ============================================================================
+# Cybersecurity Tools (Registry)
+# ============================================================================
+
+def register_cyber_tool(
+    tool_id: str,
+    name: str,
+    category: str,
+    description: str = "",
+    version: str = "",
+    os_compatibility: Optional[List[str]] = None,
+    required_permissions: Optional[List[str]] = None,
+    input_schema: Optional[Dict[str, Any]] = None,
+    output_schema: Optional[Dict[str, Any]] = None,
+    risk_classification: str = "medium",
+    network_requirements: Optional[List[str]] = None,
+    execution_method: str = "powershell",
+    documentation: str = "",
+) -> dict:
+    """Register a new cybersecurity tool."""
+    if os_compatibility is None:
+        os_compatibility = []
+    if required_permissions is None:
+        required_permissions = []
+    if input_schema is None:
+        input_schema = {}
+    if output_schema is None:
+        output_schema = {}
+    if network_requirements is None:
+        network_requirements = []
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO cyber_tools
+            (tool_id, name, category, description, version, os_compatibility,
+             required_permissions, input_schema, output_schema,
+             risk_classification, network_requirements, execution_method,
+             documentation, installation_status, availability_status,
+             test_status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unknown',
+                    'unknown', 'untested', datetime('now'), datetime('now'))
+            """,
+            (
+                tool_id, name, category, description, version,
+                json.dumps(os_compatibility), json.dumps(required_permissions),
+                json.dumps(input_schema), json.dumps(output_schema),
+                risk_classification, json.dumps(network_requirements),
+                execution_method, documentation,
+            ),
+        )
+        tool_row_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM cyber_tools WHERE id = ?", (tool_row_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def get_cyber_tool(tool_row_id: int) -> Optional[dict]:
+    """Get a cyber tool by row ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM cyber_tools WHERE id = ?", (tool_row_id,)
+    ).fetchone()
+    if row:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "os_compatibility", [])
+        _parse_json_field(result, "required_permissions", [])
+        _parse_json_field(result, "input_schema", {})
+        _parse_json_field(result, "output_schema", {})
+        _parse_json_field(result, "network_requirements", [])
+        return result
+    return None
+
+
+def get_cyber_tool_by_tool_id(tool_id: str) -> Optional[dict]:
+    """Get a cyber tool by its tool_id string."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM cyber_tools WHERE tool_id = ?", (tool_id,)
+    ).fetchone()
+    if row:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "os_compatibility", [])
+        _parse_json_field(result, "required_permissions", [])
+        _parse_json_field(result, "input_schema", {})
+        _parse_json_field(result, "output_schema", {})
+        _parse_json_field(result, "network_requirements", [])
+        return result
+    return None
+
+
+def list_cyber_tools(
+    category: Optional[str] = None,
+    installation_status: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> List[dict]:
+    """List cyber tools with optional filtering."""
+    conditions = []
+    params: List[Any] = []
+    if category is not None:
+        conditions.append("category = ?")
+        params.append(category)
+    if installation_status is not None:
+        conditions.append("installation_status = ?")
+        params.append(installation_status)
+    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    params.extend([limit, offset])
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT * FROM cyber_tools
+        WHERE {where_clause}
+        ORDER BY created_at DESC
+        LIMIT ? OFFSET ?
+        """,
+        params,
+    ).fetchall()
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "os_compatibility", [])
+        _parse_json_field(result, "required_permissions", [])
+        _parse_json_field(result, "input_schema", {})
+        _parse_json_field(result, "output_schema", {})
+        _parse_json_field(result, "network_requirements", [])
+        results.append(result)
+    return results
+
+
+def update_cyber_tool(
+    tool_row_id: int,
+    name: Optional[str] = None,
+    category: Optional[str] = None,
+    description: Optional[str] = None,
+    version: Optional[str] = None,
+    installation_status: Optional[str] = None,
+    availability_status: Optional[str] = None,
+    os_compatibility: Optional[List[str]] = None,
+    required_permissions: Optional[List[str]] = None,
+    input_schema: Optional[Dict[str, Any]] = None,
+    output_schema: Optional[Dict[str, Any]] = None,
+    risk_classification: Optional[str] = None,
+    network_requirements: Optional[List[str]] = None,
+    execution_method: Optional[str] = None,
+    documentation: Optional[str] = None,
+    test_status: Optional[str] = None,
+) -> Optional[dict]:
+    """Update a cyber tool."""
+    updates = []
+    params: List[Any] = []
+    if name is not None:
+        updates.append("name = ?")
+        params.append(name)
+    if category is not None:
+        updates.append("category = ?")
+        params.append(category)
+    if description is not None:
+        updates.append("description = ?")
+        params.append(description)
+    if version is not None:
+        updates.append("version = ?")
+        params.append(version)
+    if installation_status is not None:
+        updates.append("installation_status = ?")
+        params.append(installation_status)
+    if availability_status is not None:
+        updates.append("availability_status = ?")
+        params.append(availability_status)
+    if os_compatibility is not None:
+        updates.append("os_compatibility = ?")
+        params.append(json.dumps(os_compatibility))
+    if required_permissions is not None:
+        updates.append("required_permissions = ?")
+        params.append(json.dumps(required_permissions))
+    if input_schema is not None:
+        updates.append("input_schema = ?")
+        params.append(json.dumps(input_schema))
+    if output_schema is not None:
+        updates.append("output_schema = ?")
+        params.append(json.dumps(output_schema))
+    if risk_classification is not None:
+        updates.append("risk_classification = ?")
+        params.append(risk_classification)
+    if network_requirements is not None:
+        updates.append("network_requirements = ?")
+        params.append(json.dumps(network_requirements))
+    if execution_method is not None:
+        updates.append("execution_method = ?")
+        params.append(execution_method)
+    if documentation is not None:
+        updates.append("documentation = ?")
+        params.append(documentation)
+    if test_status is not None:
+        updates.append("test_status = ?")
+        params.append(test_status)
+    if not updates:
+        return get_cyber_tool(tool_row_id)
+    updates.append("updated_at = datetime('now')")
+    params.append(tool_row_id)
+
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE cyber_tools SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_cyber_tool(tool_row_id)
+
+
+def delete_cyber_tool(tool_row_id: int) -> bool:
+    """Delete a cyber tool."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id FROM cyber_tools WHERE id = ?", (tool_row_id,)
+    ).fetchone()
+    if not row:
+        return False
+    with transaction() as conn:
+        conn.execute(
+            "DELETE FROM cyber_tool_executions WHERE tool_id = ?",
+            (tool_row_id,),
+        )
+        conn.execute("DELETE FROM cyber_tools WHERE id = ?", (tool_row_id,))
+    return True
+
+
+# ============================================================================
+# Cybersecurity Tool Executions
+# ============================================================================
+
+def log_cyber_tool_execution(
+    tool_row_id: int,
+    command: str,
+    assessment_id: Optional[str] = None,
+    adapter_used: str = "powershell",
+    status: str = "pending",
+    exit_code: Optional[int] = None,
+    output: Optional[str] = None,
+    error_output: Optional[str] = None,
+    execution_time_ms: Optional[int] = None,
+    isolation_level: str = "application",
+    approved: bool = False,
+    approval_id: Optional[int] = None,
+) -> dict:
+    """Log a cybersecurity tool execution."""
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO cyber_tool_executions
+            (tool_id, assessment_id, command, adapter_used, status,
+             exit_code, output, error_output, execution_time_ms,
+             isolation_level, approved, approval_id, started_at, completed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    datetime('now'),
+                    CASE WHEN ? != 'pending' THEN datetime('now') ELSE NULL END)
+            """,
+            (
+                tool_row_id, assessment_id, command, adapter_used, status,
+                exit_code, output, error_output, execution_time_ms,
+                isolation_level, 1 if approved else 0, approval_id, status,
+            ),
+        )
+        exec_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM cyber_tool_executions WHERE id = ?", (exec_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def complete_cyber_tool_execution(
+    exec_id: int,
+    status: str = "completed",
+    exit_code: Optional[int] = None,
+    output: Optional[str] = None,
+    error_output: Optional[str] = None,
+    execution_time_ms: Optional[int] = None,
+) -> Optional[dict]:
+    """Complete a cyber tool execution."""
+    with transaction() as conn:
+        conn.execute(
+            """
+            UPDATE cyber_tool_executions
+            SET status = ?, exit_code = ?, output = ?,
+                error_output = ?, execution_time_ms = ?,
+                completed_at = datetime('now')
+            WHERE id = ?
+            """,
+            (status, exit_code, output, error_output,
+             execution_time_ms, exec_id),
+        )
+        row = conn.execute(
+            "SELECT * FROM cyber_tool_executions WHERE id = ?", (exec_id,)
+        ).fetchone()
+        return _row_to_dict(row) if row else None
+
+
+def list_cyber_tool_executions(
+    tool_row_id: Optional[int] = None,
+    assessment_id: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> List[dict]:
+    """List cyber tool executions."""
+    conditions = []
+    params: List[Any] = []
+    if tool_row_id is not None:
+        conditions.append("tool_id = ?")
+        params.append(tool_row_id)
+    if assessment_id is not None:
+        conditions.append("assessment_id = ?")
+        params.append(assessment_id)
+    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    params.extend([limit, offset])
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT * FROM cyber_tool_executions
+        WHERE {where_clause}
+        ORDER BY started_at DESC
+        LIMIT ? OFFSET ?
+        """,
+        params,
+    ).fetchall()
+    return [_row_to_dict(r) for r in rows]
+
+
+# ============================================================================
+# Cybersecurity Skills
+# ============================================================================
+
+def create_cyber_skill(
+    skill_id: str,
+    name: str,
+    category: str,
+    objective: str,
+    description: str = "",
+    required_tools: Optional[List[str]] = None,
+    required_permissions: Optional[List[str]] = None,
+    input_parameters: Optional[List[str]] = None,
+    execution_workflow: Optional[List[str]] = None,
+    expected_outputs: Optional[List[str]] = None,
+    safety_boundaries: Optional[List[str]] = None,
+    validation_criteria: Optional[List[str]] = None,
+    references: Optional[List[str]] = None,
+    version: str = "1.0.0",
+) -> dict:
+    """Create a new cybersecurity skill."""
+    if required_tools is None:
+        required_tools = []
+    if required_permissions is None:
+        required_permissions = []
+    if input_parameters is None:
+        input_parameters = []
+    if execution_workflow is None:
+        execution_workflow = []
+    if expected_outputs is None:
+        expected_outputs = []
+    if safety_boundaries is None:
+        safety_boundaries = []
+    if validation_criteria is None:
+        validation_criteria = []
+    if references is None:
+        references = []
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO cyber_skills
+            (skill_id, name, category, objective, description,
+             required_tools, required_permissions, input_parameters,
+             execution_workflow, expected_outputs, safety_boundaries,
+             validation_criteria, skill_references, version, is_enabled,
+             created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1,
+                    datetime('now'), datetime('now'))
+            """,
+            (
+                skill_id, name, category, objective, description,
+                json.dumps(required_tools), json.dumps(required_permissions),
+                json.dumps(input_parameters), json.dumps(execution_workflow),
+                json.dumps(expected_outputs), json.dumps(safety_boundaries),
+                json.dumps(validation_criteria), json.dumps(references),
+                version,
+            ),
+        )
+
+
+def get_cyber_skill(skill_row_id: int) -> Optional[dict]:
+    """Get a cyber skill by row ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM cyber_skills WHERE id = ?", (skill_row_id,)
+    ).fetchone()
+    if row:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "required_tools", [])
+        _parse_json_field(result, "required_permissions", [])
+        _parse_json_field(result, "input_parameters", [])
+        _parse_json_field(result, "execution_workflow", [])
+        _parse_json_field(result, "expected_outputs", [])
+        _parse_json_field(result, "safety_boundaries", [])
+        _parse_json_field(result, "validation_criteria", [])
+        _parse_json_field(result, "skill_references", [])
+        return result
+    return None
+
+
+def get_cyber_skill_by_skill_id(skill_id: str) -> Optional[dict]:
+    """Get a cyber skill by its skill_id string."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM cyber_skills WHERE skill_id = ?", (skill_id,)
+    ).fetchone()
+    if row:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "required_tools", [])
+        _parse_json_field(result, "required_permissions", [])
+        _parse_json_field(result, "input_parameters", [])
+        _parse_json_field(result, "execution_workflow", [])
+        _parse_json_field(result, "expected_outputs", [])
+        _parse_json_field(result, "safety_boundaries", [])
+        _parse_json_field(result, "validation_criteria", [])
+        _parse_json_field(result, "skill_references", [])
+        return result
+    return None
+
+
+def list_cyber_skills(
+    category: Optional[str] = None,
+    is_enabled: Optional[bool] = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> List[dict]:
+    """List cyber skills with optional filtering."""
+    conditions = []
+    params: List[Any] = []
+    if category is not None:
+        conditions.append("category = ?")
+        params.append(category)
+    if is_enabled is not None:
+        conditions.append("is_enabled = ?")
+        params.append(1 if is_enabled else 0)
+    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    params.extend([limit, offset])
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT * FROM cyber_skills
+        WHERE {where_clause}
+        ORDER BY created_at DESC
+        LIMIT ? OFFSET ?
+        """,
+        params,
+    ).fetchall()
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "required_tools", [])
+        _parse_json_field(result, "required_permissions", [])
+        _parse_json_field(result, "input_parameters", [])
+        _parse_json_field(result, "execution_workflow", [])
+        _parse_json_field(result, "expected_outputs", [])
+        _parse_json_field(result, "safety_boundaries", [])
+        _parse_json_field(result, "validation_criteria", [])
+        _parse_json_field(result, "references", [])
+        results.append(result)
+    return results
+
+
+def update_cyber_skill(
+    skill_row_id: int,
+    name: Optional[str] = None,
+    category: Optional[str] = None,
+    objective: Optional[str] = None,
+    description: Optional[str] = None,
+    required_tools: Optional[List[str]] = None,
+    required_permissions: Optional[List[str]] = None,
+    input_parameters: Optional[List[str]] = None,
+    execution_workflow: Optional[List[str]] = None,
+    expected_outputs: Optional[List[str]] = None,
+    safety_boundaries: Optional[List[str]] = None,
+    validation_criteria: Optional[List[str]] = None,
+    references: Optional[List[str]] = None,
+    version: Optional[str] = None,
+    is_enabled: Optional[bool] = None,
+) -> Optional[dict]:
+    """Update a cyber skill."""
+    updates = []
+    params: List[Any] = []
+    if name is not None:
+        updates.append("name = ?")
+        params.append(name)
+    if category is not None:
+        updates.append("category = ?")
+        params.append(category)
+    if objective is not None:
+        updates.append("objective = ?")
+        params.append(objective)
+    if description is not None:
+        updates.append("description = ?")
+        params.append(description)
+    if required_tools is not None:
+        updates.append("required_tools = ?")
+        params.append(json.dumps(required_tools))
+    if required_permissions is not None:
+        updates.append("required_permissions = ?")
+        params.append(json.dumps(required_permissions))
+    if input_parameters is not None:
+        updates.append("input_parameters = ?")
+        params.append(json.dumps(input_parameters))
+    if execution_workflow is not None:
+        updates.append("execution_workflow = ?")
+        params.append(json.dumps(execution_workflow))
+    if expected_outputs is not None:
+        updates.append("expected_outputs = ?")
+        params.append(json.dumps(expected_outputs))
+    if safety_boundaries is not None:
+        updates.append("safety_boundaries = ?")
+        params.append(json.dumps(safety_boundaries))
+    if validation_criteria is not None:
+        updates.append("validation_criteria = ?")
+        params.append(json.dumps(validation_criteria))
+    if references is not None:
+        updates.append("references = ?")
+        params.append(json.dumps(references))
+    if version is not None:
+        updates.append("version = ?")
+        params.append(version)
+    if is_enabled is not None:
+        updates.append("is_enabled = ?")
+        params.append(1 if is_enabled else 0)
+    if not updates:
+        return get_cyber_skill(skill_row_id)
+    updates.append("updated_at = datetime('now')")
+    params.append(skill_row_id)
+
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE cyber_skills SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_cyber_skill(skill_row_id)
+
+
+def delete_cyber_skill(skill_row_id: int) -> bool:
+    """Delete a cyber skill."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id FROM cyber_skills WHERE id = ?", (skill_row_id,)
+    ).fetchone()
+    if not row:
+        return False
+    with transaction() as conn:
+        conn.execute(
+            "DELETE FROM cyber_skill_executions WHERE skill_id = ?",
+            (skill_row_id,),
+        )
+        conn.execute("DELETE FROM cyber_skills WHERE id = ?", (skill_row_id,))
+    return True
+
+
+# ============================================================================
+# Cybersecurity Skill Executions
+# ============================================================================
+
+def log_cyber_skill_execution(
+    skill_row_id: int,
+    input_data: Optional[Dict[str, Any]] = None,
+    assessment_id: Optional[str] = None,
+    status: str = "pending",
+) -> dict:
+    """Log a cyber skill execution."""
+    if input_data is None:
+        input_data = {}
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO cyber_skill_executions
+            (skill_id, assessment_id, input_data, status, started_at)
+            VALUES (?, ?, ?, ?, datetime('now'))
+            """,
+            (
+                skill_row_id, assessment_id, json.dumps(input_data), status,
+            ),
+        )
+        exec_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM cyber_skill_executions WHERE id = ?", (exec_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def complete_cyber_skill_execution(
+    exec_id: int,
+    status: str = "completed",
+    output_data: Optional[Dict[str, Any]] = None,
+    findings_generated: int = 0,
+) -> Optional[dict]:
+    """Complete a cyber skill execution."""
+    if output_data is None:
+        output_data = {}
+    with transaction() as conn:
+        conn.execute(
+            """
+            UPDATE cyber_skill_executions
+            SET status = ?, output_data = ?, findings_generated = ?,
+                completed_at = datetime('now')
+            WHERE id = ?
+            """,
+            (status, json.dumps(output_data), findings_generated, exec_id),
+        )
+        row = conn.execute(
+            "SELECT * FROM cyber_skill_executions WHERE id = ?", (exec_id,)
+        ).fetchone()
+        return _row_to_dict(row) if row else None
+
+
+def list_cyber_skill_executions(
+    skill_row_id: Optional[int] = None,
+    assessment_id: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> List[dict]:
+    """List cyber skill executions."""
+    conditions = []
+    params: List[Any] = []
+    if skill_row_id is not None:
+        conditions.append("skill_id = ?")
+        params.append(skill_row_id)
+    if assessment_id is not None:
+        conditions.append("assessment_id = ?")
+        params.append(assessment_id)
+    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    params.extend([limit, offset])
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT * FROM cyber_skill_executions
+        WHERE {where_clause}
+        ORDER BY started_at DESC
+        LIMIT ? OFFSET ?
+        """,
+        params,
+    ).fetchall()
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "input_data", {})
+        _parse_json_field(result, "output_data", {})
+        results.append(result)
+    return results
+
+
+# ============================================================================
+# Threat Intelligence
+# ============================================================================
+
+def create_threat_intel(
+    ioc_type: str,
+    ioc_value: str,
+    source: str,
+    reputation_score: Optional[float] = None,
+    reputation_label: Optional[str] = "unknown",
+    confidence: Optional[float] = 0.0,
+    tags: Optional[List[str]] = None,
+    evidence: Optional[Dict[str, Any]] = None,
+    expires_at: Optional[str] = None,
+) -> dict:
+    """Create a threat intelligence record."""
+    if tags is None:
+        tags = []
+    if evidence is None:
+        evidence = {}
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO cyber_threat_intel
+            (ioc_type, ioc_value, reputation_score, reputation_label,
+             source, confidence, tags, evidence, retrieved_at, expires_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?)
+            """,
+            (
+                ioc_type, ioc_value, reputation_score, reputation_label,
+                source, confidence, json.dumps(tags), json.dumps(evidence),
+                expires_at,
+            ),
+        )
+        intel_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM cyber_threat_intel WHERE id = ?", (intel_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def list_threat_intel(
+    ioc_type: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> List[dict]:
+    """List threat intelligence records."""
+    conditions = []
+    params: List[Any] = []
+    if ioc_type is not None:
+        conditions.append("ioc_type = ?")
+        params.append(ioc_type)
+    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    params.extend([limit, offset])
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT * FROM cyber_threat_intel
+        WHERE {where_clause}
+        ORDER BY retrieved_at DESC
+        LIMIT ? OFFSET ?
+        """,
+        params,
+    ).fetchall()
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "tags", [])
+        _parse_json_field(result, "evidence", {})
+        results.append(result)
+    return results
+
+
+# ============================================================================
+# Asset Inventory
+# ============================================================================
+
+def create_asset(
+    asset_type: str,
+    asset_value: str,
+    assessment_id: Optional[str] = None,
+    parent_asset_id: Optional[int] = None,
+    ports: Optional[List[str]] = None,
+    services: Optional[List[str]] = None,
+    technologies: Optional[List[str]] = None,
+    certificate_info: Optional[Dict[str, Any]] = None,
+    geolocation: Optional[Dict[str, Any]] = None,
+) -> dict:
+    """Create or update a discovered asset."""
+    if ports is None:
+        ports = []
+    if services is None:
+        services = []
+    if technologies is None:
+        technologies = []
+    if certificate_info is None:
+        certificate_info = {}
+    if geolocation is None:
+        geolocation = {}
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO cyber_asset_inventory
+            (assessment_id, asset_type, asset_value, parent_asset_id,
+             ports, services, technologies, certificate_info, geolocation,
+             first_discovered, last_seen, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    datetime('now'), datetime('now'), 1)
+            """,
+            (
+                assessment_id, asset_type, asset_value, parent_asset_id,
+                json.dumps(ports), json.dumps(services),
+                json.dumps(technologies), json.dumps(certificate_info),
+                json.dumps(geolocation),
+            ),
+        )
+        asset_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM cyber_asset_inventory WHERE id = ?", (asset_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def list_assets(
+    assessment_id: Optional[str] = None,
+    asset_type: Optional[str] = None,
+    is_active: Optional[bool] = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> List[dict]:
+    """List discovered assets."""
+    conditions = []
+    params: List[Any] = []
+    if assessment_id is not None:
+        conditions.append("assessment_id = ?")
+        params.append(assessment_id)
+    if asset_type is not None:
+        conditions.append("asset_type = ?")
+        params.append(asset_type)
+    if is_active is not None:
+        conditions.append("is_active = ?")
+        params.append(1 if is_active else 0)
+    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    params.extend([limit, offset])
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT * FROM cyber_asset_inventory
+        WHERE {where_clause}
+        ORDER BY first_discovered DESC
+        LIMIT ? OFFSET ?
+        """,
+        params,
+    ).fetchall()
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "ports", [])
+        _parse_json_field(result, "services", [])
+        _parse_json_field(result, "technologies", [])
+        _parse_json_field(result, "certificate_info", {})
+        _parse_json_field(result, "geolocation", {})
+        results.append(result)
+    return results
+
+
+def update_asset(
+    asset_id: int,
+    ports: Optional[List[str]] = None,
+    services: Optional[List[str]] = None,
+    technologies: Optional[List[str]] = None,
+    certificate_info: Optional[Dict[str, Any]] = None,
+    geolocation: Optional[Dict[str, Any]] = None,
+    last_seen: Optional[str] = None,
+    is_active: Optional[bool] = None,
+) -> Optional[dict]:
+    """Update an asset record."""
+    updates = []
+    params: List[Any] = []
+    if ports is not None:
+        updates.append("ports = ?")
+        params.append(json.dumps(ports))
+    if services is not None:
+        updates.append("services = ?")
+        params.append(json.dumps(services))
+    if technologies is not None:
+        updates.append("technologies = ?")
+        params.append(json.dumps(technologies))
+    if certificate_info is not None:
+        updates.append("certificate_info = ?")
+        params.append(json.dumps(certificate_info))
+    if geolocation is not None:
+        updates.append("geolocation = ?")
+        params.append(json.dumps(geolocation))
+    if last_seen is not None:
+        updates.append("last_seen = ?")
+        params.append(last_seen)
+    if is_active is not None:
+        updates.append("is_active = ?")
+        params.append(1 if is_active else 0)
+    if not updates:
+        return get_asset(asset_id)
+    updates.append("updated_at = datetime('now')")
+    params.append(asset_id)
+
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE cyber_asset_inventory SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_asset(asset_id)
+
+
+def get_asset(asset_id: int) -> Optional[dict]:
+    """Get an asset by ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM cyber_asset_inventory WHERE id = ?", (asset_id,)
+    ).fetchone()
+    if row:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "ports", [])
+        _parse_json_field(result, "services", [])
+        _parse_json_field(result, "technologies", [])
+        _parse_json_field(result, "certificate_info", {})
+        _parse_json_field(result, "geolocation", {})
+        return result
+    return None

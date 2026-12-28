@@ -35,8 +35,9 @@ from app.api.system import router as system_router
 from app.api.terminal import router as terminal_router
 from app.api.tools import router as tools_router
 from app.api.visualizations import router as visualizations_router
-from app.core.config import settings
+from app.api.cybersecurity import router as cybersecurity_router
 from app.db.migrations import initialize_database
+from app.core.config import settings
 from app.services import system_service, terminal_sessions
 from app.services.git_service import GitError
 
@@ -137,6 +138,9 @@ app.include_router(system_router, prefix="/api")
 
 # Elevyn Integrated Terminal (PTY sessions, streaming, AI approval gateway)
 app.include_router(terminal_router, prefix="/api")
+
+# Cybersecurity Ecosystem (tool registry, skills, assessments, findings)
+app.include_router(cybersecurity_router, prefix="/api")
 
 # Backup and recovery
 app.include_router(backup_router, prefix="/api")

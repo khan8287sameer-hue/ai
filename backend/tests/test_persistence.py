@@ -64,7 +64,7 @@ def _chat_payload(request_id, content="Hi there", messages=None):
 # ---------------------------------------------------------------------------
 
 def test_schema_migrations_record_all_versions(isolated_db):
-    assert get_current_version() == 8
+    assert get_current_version() == 9
     assert run_migrations() == []
 
     conn = sqlite3.connect(isolated_db)
@@ -90,6 +90,7 @@ def test_schema_migrations_record_all_versions(isolated_db):
         (6, "thinking_setting"),
         (7, "git_repositories"),
         (8, "terminal_sessions_approvals"),
+        (9, "cybersecurity_ecosystem"),
     ]
     assert "skills" in tables
     assert "knowledge_documents" in tables
@@ -97,6 +98,16 @@ def test_schema_migrations_record_all_versions(isolated_db):
     assert "terminal_sessions" in tables
     assert "terminal_audit_events" in tables
     assert "terminal_approvals" in tables
+    assert "cyber_security_scopes" in tables
+    assert "cyber_assessments" in tables
+    assert "cyber_assessment_scopes" in tables
+    assert "cyber_findings" in tables
+    assert "cyber_tools" in tables
+    assert "cyber_tool_executions" in tables
+    assert "cyber_skills" in tables
+    assert "cyber_skill_executions" in tables
+    assert "cyber_threat_intel" in tables
+    assert "cyber_asset_inventory" in tables
     assert repositories.get_all_settings()["thinking_enabled"] == "false"
 
 
@@ -126,8 +137,9 @@ def test_upgrade_from_version_3_creates_skills_table(isolated_db):
         (6, "thinking_setting"),
         (7, "git_repositories"),
         (8, "terminal_sessions_approvals"),
+        (9, "cybersecurity_ecosystem"),
     ]
-    assert get_current_version() == 8
+    assert get_current_version() == 9
     assert repositories.get_all_settings()["thinking_enabled"] == "false"
 
     created = repositories.create_skill(

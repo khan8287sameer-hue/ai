@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 CREATE_TABLES = [
     """
@@ -239,6 +239,236 @@ CREATE_TABLES = [
         decision_note TEXT
     )
     """,
+    # -------------------------------------------------------------------------
+    # Cybersecurity Ecosystem (schema v9)
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS cyber_security_scopes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        description TEXT DEFAULT '',
+        default_policy TEXT NOT NULL DEFAULT 'local_lab_only'
+            CHECK (default_policy IN ('local_lab_only', 'authorized_external', 'restricted')),
+        allow_passive_recon INTEGER NOT NULL DEFAULT 1
+            CHECK (allow_passive_recon IN (0, 1)),
+        allow_active_testing INTEGER NOT NULL DEFAULT 0
+            CHECK (allow_active_testing IN (0, 1)),
+        allow_destructive_testing INTEGER NOT NULL DEFAULT 0
+            CHECK (allow_destructive_testing IN (0, 1)),
+        allow_external_targets INTEGER NOT NULL DEFAULT 0
+            CHECK (allow_external_targets IN (0, 1)),
+        max_assessment_duration_seconds INTEGER NOT NULL DEFAULT 3600,
+        rate_limit_requests_per_minute INTEGER NOT NULL DEFAULT 60,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS cyber_assessments (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        domain TEXT NOT NULL
+            CHECK (domain IN (
+                'reconnaissance', 'web_app_security', 'vulnerability_assessment',
+                'network_security', 'source_code_security', 'cloud_infrastructure',
+                'osint_threat_intel', 'digital_forensics', 'malware_analysis',
+                'security_automation'
+            )),
+        target TEXT NOT NULL,
+        authorized_scope TEXT NOT NULL DEFAULT ''
+            CHECK (authorized_scope IN ('local_lab', 'user_owned', 'authorized_external')),
+        excluded_targets TEXT NOT NULL DEFAULT '[]',
+        permitted_operations TEXT NOT NULL DEFAULT '[]',
+        rate_limit_per_minute INTEGER NOT NULL DEFAULT 60,
+        max_duration_seconds INTEGER NOT NULL DEFAULT 3600,
+        network_permission INTEGER NOT NULL DEFAULT 0
+            CHECK (network_permission IN (0, 1)),
+        status TEXT NOT NULL DEFAULT 'planned'
+            CHECK (status IN ('planned', 'approved', 'running', 'completed', 'cancelled', 'expired')),
+        approval_state TEXT NOT NULL DEFAULT 'pending'
+            CHECK (approval_state IN ('pending', 'approved', 'rejected', 'expired', 'cancelled')),
+        created_by TEXT NOT NULL DEFAULT 'user',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        started_at TEXT,
+        completed_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS cyber_assessment_scopes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        assessment_id TEXT NOT NULL REFERENCES cyber_assessments(id) ON DELETE CASCADE,
+        target_pattern TEXT NOT NULL,
+        is_excluded INTEGER NOT NULL DEFAULT 0
+            CHECK (is_excluded IN (0, 1)),
+        permitted_operations TEXT NOT NULL DEFAULT '[]',
+        requires_approval INTEGER NOT NULL DEFAULT 1
+            CHECK (requires_approval IN (0, 1)),
+        network_access INTEGER NOT NULL DEFAULT 0
+            CHECK (network_access IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS cyber_findings (
+        id TEXT PRIMARY KEY,
+        assessment_id TEXT REFERENCES cyber_assessments(id) ON DELETE SET NULL,
+        tool_id INTEGER,
+        skill_id INTEGER,
+        domain TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        risk_level TEXT NOT NULL DEFAULT 'medium'
+            CHECK (risk_level IN ('low', 'medium', 'high', 'critical')),
+        cvss_score REAL,
+        cvss_vector TEXT,
+        deduplication_key TEXT NOT NULL,
+        evidence TEXT NOT NULL DEFAULT '[]',
+        remediation TEXT DEFAULT '',
+        source_tool TEXT DEFAULT '',
+        source_skill TEXT DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open'
+            CHECK (status IN ('open', 'false_positive', 'resolved', 'accepted')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS cyber_tools (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tool_id TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL
+            CHECK (category IN (
+                'reconnaissance', 'web_app_security', 'vulnerability_assessment',
+                'network_security', 'source_code_security', 'cloud_infrastructure',
+                'osint_threat_intel', 'digital_forensics', 'malware_analysis',
+                'security_automation', 'utility'
+            )),
+        description TEXT DEFAULT '',
+        version TEXT DEFAULT '',
+        installation_status TEXT NOT NULL DEFAULT 'unknown'
+            CHECK (installation_status IN ('installed', 'not_installed', 'unknown', 'unavailable')),
+        availability_status TEXT NOT NULL DEFAULT 'unknown'
+            CHECK (availability_status IN ('available', 'unavailable', 'unknown')),
+        os_compatibility TEXT NOT NULL DEFAULT '[]',
+        required_permissions TEXT NOT NULL DEFAULT '[]',
+        input_schema TEXT NOT NULL DEFAULT '{}',
+        output_schema TEXT NOT NULL DEFAULT '{}',
+        risk_classification TEXT NOT NULL DEFAULT 'medium'
+            CHECK (risk_classification IN ('low', 'medium', 'high', 'critical')),
+        network_requirements TEXT NOT NULL DEFAULT '[]',
+        execution_method TEXT NOT NULL DEFAULT 'powershell'
+            CHECK (execution_method IN ('powershell', 'cmd', 'docker', 'windows_sandbox', 'vm', 'python', 'binary')),
+        documentation TEXT DEFAULT '',
+        test_status TEXT NOT NULL DEFAULT 'untested'
+            CHECK (test_status IN ('untested', 'tested', 'failed')),
+        detected_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS cyber_tool_executions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tool_id INTEGER NOT NULL REFERENCES cyber_tools(id) ON DELETE CASCADE,
+        assessment_id TEXT REFERENCES cyber_assessments(id) ON DELETE SET NULL,
+        command TEXT NOT NULL,
+        adapter_used TEXT NOT NULL DEFAULT 'powershell',
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'completed', 'error', 'timeout', 'cancelled')),
+        exit_code INTEGER,
+        output TEXT,
+        error_output TEXT,
+        execution_time_ms INTEGER,
+        started_at TEXT NOT NULL DEFAULT (datetime('now')),
+        completed_at TEXT,
+        isolation_level TEXT NOT NULL DEFAULT 'application'
+            CHECK (isolation_level IN ('application', 'windows_sandbox', 'docker', 'vm', 'none')),
+        approved INTEGER NOT NULL DEFAULT 0
+            CHECK (approved IN (0, 1)),
+        approval_id INTEGER
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS cyber_skills (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        skill_id TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL
+            CHECK (category IN (
+                'reconnaissance', 'web_app_security', 'vulnerability_assessment',
+                'network_security', 'source_code_security', 'cloud_infrastructure',
+                'osint_threat_intel', 'digital_forensics', 'malware_analysis',
+                'security_automation', 'reporting'
+            )),
+        objective TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        required_tools TEXT NOT NULL DEFAULT '[]',
+        required_permissions TEXT NOT NULL DEFAULT '[]',
+        input_parameters TEXT NOT NULL DEFAULT '[]',
+        execution_workflow TEXT NOT NULL DEFAULT '[]',
+        expected_outputs TEXT NOT NULL DEFAULT '[]',
+        safety_boundaries TEXT NOT NULL DEFAULT '[]',
+        validation_criteria TEXT NOT NULL DEFAULT '[]',
+        skill_references TEXT NOT NULL DEFAULT '[]',
+        version TEXT DEFAULT '1.0.0',
+        is_enabled INTEGER NOT NULL DEFAULT 1
+            CHECK (is_enabled IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS cyber_skill_executions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        skill_id INTEGER NOT NULL REFERENCES cyber_skills(id) ON DELETE CASCADE,
+        assessment_id TEXT REFERENCES cyber_assessments(id) ON DELETE SET NULL,
+        input_data TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'running', 'completed', 'error', 'cancelled')),
+        output_data TEXT NOT NULL DEFAULT '{}',
+        findings_generated INTEGER NOT NULL DEFAULT 0,
+        started_at TEXT NOT NULL DEFAULT (datetime('now')),
+        completed_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS cyber_threat_intel (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ioc_type TEXT NOT NULL
+            CHECK (ioc_type IN ('ip', 'domain', 'url', 'hash', 'email', 'certificate')),
+        ioc_value TEXT NOT NULL,
+        reputation_score REAL,
+        reputation_label TEXT DEFAULT 'unknown',
+        source TEXT NOT NULL,
+        confidence REAL DEFAULT 0.0,
+        tags TEXT NOT NULL DEFAULT '[]',
+        evidence TEXT NOT NULL DEFAULT '{}',
+        retrieved_at TEXT NOT NULL DEFAULT (datetime('now')),
+        expires_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS cyber_asset_inventory (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        assessment_id TEXT REFERENCES cyber_assessments(id) ON DELETE SET NULL,
+        asset_type TEXT NOT NULL
+            CHECK (asset_type IN ('domain', 'subdomain', 'ip', 'hostname', 'service', 'technology', 'certificate')),
+        asset_value TEXT NOT NULL,
+        parent_asset_id INTEGER REFERENCES cyber_asset_inventory(id) ON DELETE SET NULL,
+        ports TEXT NOT NULL DEFAULT '[]',
+        services TEXT NOT NULL DEFAULT '[]',
+        technologies TEXT NOT NULL DEFAULT '[]',
+        certificate_info TEXT NOT NULL DEFAULT '{}',
+        geolocation TEXT NOT NULL DEFAULT '{}',
+        first_discovered TEXT NOT NULL DEFAULT (datetime('now')),
+        last_seen TEXT NOT NULL DEFAULT (datetime('now')),
+        is_active INTEGER NOT NULL DEFAULT 1
+            CHECK (is_active IN (0, 1))
+    )
+    """,
 ]
 
 # Indexes for performance
@@ -273,6 +503,32 @@ CREATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_terminal_audit_created_at ON terminal_audit_events(created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_terminal_approvals_status ON terminal_approvals(status)",
     "CREATE INDEX IF NOT EXISTS idx_terminal_approvals_created_at ON terminal_approvals(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_assessments_domain ON cyber_assessments(domain)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_assessments_status ON cyber_assessments(status)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_assessments_approval_state ON cyber_assessments(approval_state)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_assessments_created_at ON cyber_assessments(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_assessment_scopes_assessment_id ON cyber_assessment_scopes(assessment_id)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_findings_assessment_id ON cyber_findings(assessment_id)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_findings_domain ON cyber_findings(domain)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_findings_risk_level ON cyber_findings(risk_level)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_findings_status ON cyber_findings(status)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_findings_dedup_key ON cyber_findings(deduplication_key)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_tools_category ON cyber_tools(category)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_tools_installation_status ON cyber_tools(installation_status)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_tools_availability ON cyber_tools(availability_status)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_tool_executions_tool_id ON cyber_tool_executions(tool_id)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_tool_executions_assessment_id ON cyber_tool_executions(assessment_id)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_tool_executions_status ON cyber_tool_executions(status)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_skills_category ON cyber_skills(category)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_skills_enabled ON cyber_skills(is_enabled)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_skill_executions_skill_id ON cyber_skill_executions(skill_id)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_skill_executions_assessment_id ON cyber_skill_executions(assessment_id)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_skill_executions_status ON cyber_skill_executions(status)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_threat_intel_ioc_type ON cyber_threat_intel(ioc_type)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_threat_intel_ioc_value ON cyber_threat_intel(ioc_value)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_asset_inventory_assessment_id ON cyber_asset_inventory(assessment_id)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_asset_inventory_type ON cyber_asset_inventory(asset_type)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_asset_inventory_parent ON cyber_asset_inventory(parent_asset_id)",
 ]
 
 # FTS5 virtual tables for search
@@ -433,6 +689,7 @@ SCHEMA_MIGRATIONS = [
     (6, "thinking_setting"),
     (7, "git_repositories"),
     (8, "terminal_sessions_approvals"),
+    (9, "cybersecurity_ecosystem"),
 ]
 
 INSERT_SCHEMA_VERSION = [
