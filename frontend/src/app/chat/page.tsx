@@ -1,6 +1,8 @@
 "use client";
 
-import { PageWrapper, ContentArea } from "@/components/layout/page-wrapper";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { MessagesSquare, X } from "lucide-react";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import {
@@ -10,12 +12,21 @@ import {
   ModelSelector,
 } from "@/components/chat";
 import { useConversation } from "@/hooks/use-conversation";
+import { useConversations } from "@/hooks/use-conversations";
 import { useSidebar } from "@/hooks/use-sidebar";
-import { useEffect, useState } from "react";
-import { getRuntimeStatus, getModels, RuntimeStatus, Message } from "@/lib/api";
+import { getRuntimeStatus, getModels, RuntimeStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
+function readConversationIdFromUrl(): number | null {
+  if (typeof window === "undefined") return null;
+  const raw = new URLSearchParams(window.location.search).get("c");
+  if (!raw) return null;
+  const id = Number(raw);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 export default function ChatPage() {
+  const router = useRouter();
   const {
     isCollapsed,
     isMobileOpen,
@@ -23,26 +34,67 @@ export default function ChatPage() {
     openMobileSidebar,
     closeMobileSidebar,
   } = useSidebar();
+
+  const {
+    conversations,
+    loading: conversationsLoading,
+    loadConversations,
+    create: createConversation,
+  } = useConversations();
+
   const {
     messages,
     isTyping,
     streamError,
+    isLoadingMessages,
     selectConversation,
     newConversation,
     sendMessage,
     stop,
-    deleteMessage,
+    clearError,
   } = useConversation();
 
-  const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus | null>(null);
+  const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus | null>(
+    null
+  );
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [selectedModel, setSelectedModel] = useState<string>("qwen3.5:4b");
-  const [activeConversationId, setActiveConversationId] = useState<number | null>(
-    null
+  const [activeConversationId, setActiveConversationId] = useState<
+    number | null
+  >(null);
+  const [creatingConversation, setCreatingConversation] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  // Below the `lg` breakpoint the conversation list lives in a slide-over
+  // drawer toggled from a compact toolbar.
+  const [conversationsOpen, setConversationsOpen] = useState(false);
+
+  const activeConversationIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    activeConversationIdRef.current = activeConversationId;
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    if (!conversationsOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setConversationsOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [conversationsOpen]);
+
+  const syncUrl = useCallback(
+    (conversationId: number | null) => {
+      const target =
+        conversationId === null ? "/chat" : `/chat?c=${conversationId}`;
+      router.replace(target, { scroll: false });
+    },
+    [router]
   );
 
   useEffect(() => {
     let mounted = true;
+
     getRuntimeStatus()
       .then((status) => {
         if (mounted) setRuntimeStatus(status);
@@ -53,146 +105,289 @@ export default function ChatPage() {
 
     getModels()
       .then((res) => {
-        if (mounted) setAvailableModels(res.models.map((m) => m.name));
+        if (!mounted) return;
+        const names = res.models.map((m) => m.name);
+        setAvailableModels(names);
+        setSelectedModel((prev) => {
+          if (names.includes(prev)) return prev;
+          if (res.default_model && names.includes(res.default_model)) {
+            return res.default_model;
+          }
+          return names[0] || prev;
+        });
       })
       .catch(() => {
         if (mounted) setAvailableModels([]);
       });
 
+    const restoreFromUrl = async () => {
+      const id = readConversationIdFromUrl();
+      if (id === null || !mounted) return;
+      setActiveConversationId(id);
+      await selectConversation(id);
+    };
+    void restoreFromUrl();
+
+    const handlePopState = () => {
+      const id = readConversationIdFromUrl();
+      if (id === activeConversationIdRef.current) return;
+      if (id === null) {
+        setActiveConversationId(null);
+        newConversation();
+      } else {
+        setActiveConversationId(id);
+        void selectConversation(id);
+      }
+      void loadConversations();
+    };
+    window.addEventListener("popstate", handlePopState);
+
     return () => {
       mounted = false;
+      window.removeEventListener("popstate", handlePopState);
     };
-  }, []);
+  }, [loadConversations, newConversation, selectConversation]);
 
   const modelIsAvailable = availableModels.includes(selectedModel);
   const effectiveModel = modelIsAvailable && selectedModel
     ? selectedModel
     : availableModels[0] || "qwen3.5:4b";
 
-  const handleSend = (content: string) => {
-    if (activeConversationId !== null) {
-      sendMessage(activeConversationId, content, effectiveModel);
+  const handleSend = async (content: string) => {
+    const trimmed = content.trim();
+    if (!trimmed || isTyping || creatingConversation) return;
+
+    let conversationId = activeConversationId;
+    setCreateError(null);
+    if (conversationId === null) {
+      setCreatingConversation(true);
+      try {
+        const title =
+          trimmed.length > 60 ? `${trimmed.slice(0, 57)}...` : trimmed;
+        const conversation = await createConversation(title, effectiveModel);
+        conversationId = conversation.id;
+        setActiveConversationId(conversation.id);
+        syncUrl(conversation.id);
+      } catch (err) {
+        setCreateError(
+          err instanceof Error
+            ? err.message
+            : "Failed to create conversation"
+        );
+        setCreatingConversation(false);
+        return;
+      } finally {
+        setCreatingConversation(false);
+      }
     }
+
+    await sendMessage(conversationId, trimmed, effectiveModel);
+    void loadConversations();
+  };
+
+  const handleSelectConversation = (id: string) => {
+    const conversationId = Number(id);
+    if (!Number.isInteger(conversationId) || conversationId <= 0) return;
+    setActiveConversationId(conversationId);
+    setConversationsOpen(false);
+    syncUrl(conversationId);
+    void selectConversation(conversationId);
+  };
+
+  const handleNewConversation = () => {
+    setActiveConversationId(null);
+    setConversationsOpen(false);
+    syncUrl(null);
+    newConversation();
   };
 
   const handleCopy = (content: string) => {
-    navigator.clipboard.writeText(content);
+    navigator.clipboard?.writeText(content).catch(() => {
+      // Clipboard may be unavailable in non-secure contexts.
+    });
   };
 
-  const handleRegenerate = (messageId: number) => {
-    const msg = messages.find((m) => m.id === messageId);
-    if (!msg || msg.role !== "assistant") return;
-
-    const msgIndex = messages.findIndex((m) => m.id === messageId);
-    const userMsg = messages.slice(0, msgIndex).findLast((m) => m.role === "user");
-    if (!userMsg) return;
-
-    deleteMessage(messageId);
-    sendMessage(activeConversationId!, userMsg.content, effectiveModel);
-  };
-
-  const handleEditMessage = (message: Message) => {
-    deleteMessage(message.id);
-    if (activeConversationId !== null) {
-      sendMessage(activeConversationId, message.content, effectiveModel);
-    }
-  };
-
-  const handleDeleteMessage = (messageId: number) => {
-    deleteMessage(messageId);
-  };
-
-  const tokenCount = messages.reduce((acc, m) => acc + (m.content?.length || 0), 0);
+  const activeConversation = conversations.find(
+    (c) => c.id === activeConversationId
+  );
+  const tokenCount = messages.reduce(
+    (acc, m) => acc + (m.content?.length || 0),
+    0
+  );
 
   return (
-    <div className="flex h-screen">
+    <div className="flex h-screen overflow-hidden">
       <Sidebar
         isCollapsed={isCollapsed}
         toggleSidebar={toggleSidebar}
-        activeSection="chat"
-        setActiveSection={() => {}}
         isMobileOpen={isMobileOpen}
         onMobileClose={closeMobileSidebar}
       />
       <div
         className={cn(
-          "flex-1 flex flex-col min-w-0 relative",
+          "relative flex h-screen min-w-0 flex-1 flex-col overflow-hidden",
           isCollapsed ? "md:ml-16" : "md:ml-64"
         )}
       >
         <Header
           sectionTitle={
-            activeConversationId !== null ? "Conversation" : "New Conversation"
+            activeConversation
+              ? activeConversation.title
+              : activeConversationId !== null
+                ? "Conversation"
+                : "New Conversation"
           }
           sectionSubtitle="AI Workspace — Local chat interface"
           showConnection
           onMenuToggle={openMobileSidebar}
         />
 
-        <div className="flex-1 flex min-w-0">
-          {/* Conversation sidebar */}
-          <div className="hidden lg:flex flex-col border-r border-border bg-graphite/50 w-80">
+        <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+          {/* Conversation sidebar (desktop, lg and up) */}
+          <div className="hidden w-80 shrink-0 flex-col border-r border-border bg-graphite/50 lg:flex">
             <ConversationSidebar
-              conversations={[]}
+              conversations={conversations}
               activeId={
                 activeConversationId !== null
                   ? String(activeConversationId)
                   : null
               }
-              onSelect={(id: string) => {
-                const convId = Number(id);
-                setActiveConversationId(convId);
-                selectConversation(convId);
-              }}
-              onNew={() => {
-                setActiveConversationId(null);
-                newConversation();
-              }}
+              loading={conversationsLoading}
+              runtimeConnected={runtimeStatus?.ollama_connected ?? false}
+              onSelect={handleSelectConversation}
+              onNew={handleNewConversation}
             />
           </div>
 
           {/* Main chat area */}
-          <PageWrapper className="flex-1 flex flex-col min-w-0">
-            <ContentArea className="flex-1 flex flex-col min-w-0">
-              <div className="flex-1 overflow-hidden flex flex-col">
-                <MessageArea
-                  messages={messages}
-                  isTyping={isTyping}
-                  streamError={streamError}
-                  onStop={stop}
-                  onCopy={handleCopy}
-                  onRegenerate={handleRegenerate}
-                  onEdit={handleEditMessage}
-                  onDelete={handleDeleteMessage}
-                />
-                <MessageComposer
-                  onSend={handleSend}
-                  isDisabled={
-                    !modelIsAvailable ||
-                    !availableModels.length ||
-                    !activeConversationId
-                  }
-                />
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            {/* Compact toolbar below xl: conversation drawer toggle (< lg)
+                and model picker (< xl where the side panel is hidden). */}
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-graphite/60 px-3 py-2 xl:hidden">
+              <button
+                type="button"
+                onClick={() => setConversationsOpen((open) => !open)}
+                aria-expanded={conversationsOpen}
+                aria-controls="chat-conversations-drawer"
+                data-testid="chat-conversations-toggle"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-hover hover:text-text-primary lg:hidden"
+              >
+                {conversationsOpen ? (
+                  <X className="h-3.5 w-3.5" />
+                ) : (
+                  <MessagesSquare className="h-3.5 w-3.5" />
+                )}
+                Conversations
+                <span className="font-mono text-[10px] text-text-muted">
+                  {conversations.length}
+                </span>
+              </button>
+              <label className="ml-auto flex min-w-0 items-center gap-2 text-[10px] text-text-muted">
+                <span className="shrink-0 uppercase tracking-wider">Model</span>
+                <select
+                  aria-label="Select model"
+                  data-testid="chat-model-select"
+                  value={effectiveModel}
+                  onChange={(e) => setSelectedModel(e.target.value)}
+                  disabled={!availableModels.length || isTyping}
+                  className="h-8 min-w-0 max-w-[200px] rounded-lg border border-border bg-black-deep px-2 text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-neon-green disabled:opacity-50"
+                >
+                  {availableModels.length === 0 ? (
+                    <option value={effectiveModel}>{effectiveModel}</option>
+                  ) : (
+                    availableModels.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
+            </div>
+
+            <MessageArea
+              messages={messages}
+              isTyping={isTyping || creatingConversation}
+              isLoading={isLoadingMessages}
+              streamError={streamError ?? createError}
+              onStop={stop}
+              onCopy={handleCopy}
+              onDismissError={() => {
+                clearError();
+                setCreateError(null);
+              }}
+            />
+            <MessageComposer
+              onSend={handleSend}
+              isDisabled={
+                !modelIsAvailable ||
+                !availableModels.length ||
+                isTyping ||
+                creatingConversation
+              }
+            />
+          </main>
+
+          {/* Conversation drawer (below lg) */}
+          {conversationsOpen && (
+            <>
+              <div
+                className="absolute inset-0 z-20 bg-black/60 backdrop-blur-sm lg:hidden"
+                onClick={() => setConversationsOpen(false)}
+                aria-hidden="true"
+              />
+              <div
+                id="chat-conversations-drawer"
+                data-testid="chat-conversations-drawer"
+                className="absolute inset-y-0 left-0 z-30 flex w-80 max-w-[85%] flex-col border-r border-border bg-graphite shadow-xl lg:hidden"
+              >
+                <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                    Conversations
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setConversationsOpen(false)}
+                    aria-label="Close conversations"
+                    className="rounded-md p-1.5 text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="min-h-0 flex-1">
+                  <ConversationSidebar
+                    conversations={conversations}
+                    activeId={
+                      activeConversationId !== null
+                        ? String(activeConversationId)
+                        : null
+                    }
+                    loading={conversationsLoading}
+                    runtimeConnected={runtimeStatus?.ollama_connected ?? false}
+                    onSelect={handleSelectConversation}
+                    onNew={handleNewConversation}
+                  />
+                </div>
               </div>
-            </ContentArea>
-          </PageWrapper>
+            </>
+          )}
 
           {/* Model selector panel */}
-          <div className="hidden lg:flex flex-col w-72 border-l border-border bg-black-deep">
+          <div className="hidden w-72 shrink-0 flex-col overflow-y-auto border-l border-border bg-black-deep xl:flex">
             <ModelSelector
               availableModels={availableModels}
-              selectedModel={selectedModel}
+              selectedModel={effectiveModel}
               runtimeConnected={runtimeStatus?.ollama_connected ?? false}
               onModelChange={setSelectedModel}
             />
-            <div className="mt-4 p-4 border-t border-border bg-surface">
+            <div className="mt-4 border-t border-border bg-surface p-4">
               <div className="flex items-center justify-between text-xs text-text-muted">
                 <span>Context tokens</span>
                 <span className="font-mono">{tokenCount}</span>
               </div>
-              <div className="w-full bg-surface-hover rounded-full h-1.5 mt-1">
+              <div className="mt-1 h-1.5 w-full rounded-full bg-surface-hover">
                 <div
-                  className="bg-neon-green h-1.5 rounded-full"
+                  className="h-1.5 rounded-full bg-neon-green"
                   style={{ width: Math.min(tokenCount / 4096, 1) * 100 }}
                 ></div>
               </div>

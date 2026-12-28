@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { MessageCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Conversation } from "@/lib/api";
@@ -33,9 +34,10 @@ export function RecentConversations({
         ) : (
           <div className="space-y-2">
             {conversations.slice(0, 5).map((conv) => (
-              <div
+              <Link
                 key={conv.id}
-                className="flex items-start gap-3 p-3 rounded-lg border border-border/50 hover:bg-surface-hover cursor-pointer transition-colors"
+                href={`/chat?c=${conv.id}`}
+                className="flex items-start gap-3 p-3 rounded-lg border border-border/50 hover:bg-surface-hover transition-colors"
               >
                 <div className="w-8 h-8 rounded bg-surface flex items-center justify-center shrink-0 mt-0.5">
                   <MessageCircle className="w-4 h-4 text-text-muted" />
@@ -56,7 +58,7 @@ export function RecentConversations({
                     })}
                   </p>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         )}

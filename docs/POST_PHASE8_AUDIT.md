@@ -4,6 +4,122 @@
 
 This report documents the findings of a post-Phase 8 integration audit of the elevyn.log codebase. The audit identified several critical issues that were fixed, as well as remaining limitations that should be addressed in future phases.
 
+---
+
+## Current Status Addendum — 2026-12-28 (after Git workspace, sidebar repair and UI polish)
+
+> The Priority 1-5 sections below are the **original audit record** written at
+> commit `67b690e` (schema v4, 27 backend tests, 34 lint warnings). They are
+> preserved for history. This addendum records what changed afterwards and the
+> verified status of every major area. Where something was not tested, it is
+> marked as not verified rather than claimed.
+
+### Snapshot
+
+- Branch `main`, no remote. Work is committed locally as feature commits
+  followed by `fix(ui): repair sidebar navigation and interactions`; runtime
+  data (`data/`, `workspace/`, `backend/workspace/`) is gitignored and the
+  working tree is clean.
+- SQLite schema **version 7** (`backend/app/db/schema.py`): tables
+  `schema_migrations`, `application_settings`, `projects`, `conversations`,
+  `messages`, `project_files`, `memory_entries`, `skills`,
+  `knowledge_documents`, `agents`, `agent_activity`, `tools`,
+  `tool_executions`, `git_repositories`, plus FTS5 virtual tables
+  `conversations_fts`, `messages_fts`, `projects_fts`, `memory_fts`,
+  `knowledge_fts`. Migration history: `(1, initial_schema)`,
+  `(2, agents_schema)`, `(3, tools_schema)`, `(4, skills_schema)`,
+  `(5, knowledge_schema)`, `(6, thinking_setting)`, `(7, git_repositories)`.
+- Backend tests: **61 passed** (`backend`: `.venv\Scripts\python.exe -m pytest -q`).
+- Frontend: `npx tsc --noEmit` clean, `npm run lint` 0 errors / 0 warnings,
+  `npm run build` passes and generates 13 application routes + `_not-found`
+  (including `/git`).
+- Live environment: backend on `127.0.0.1:8000`, Ollama connected with
+  `qwen3.5:4b`, Git `2.55.0.windows.3`, GitHub HTTPS reachable
+  (`git ls-remote https://github.com/octocat/Hello-World.git HEAD` returned the
+  remote HEAD).
+
+### Status matrix
+
+| Area | Classification | Evidence / notes |
+|------|----------------|------------------|
+| Chat persistence and SSE streaming | **Verified** | Frontend streams through `POST /api/conversations/{id}/messages/stream`; tests: persistence + count, empty-message rejection, error status persistence, stop endpoint, stale `streaming` recovery on startup (`recover_stale_streams`). Empty assistant placeholders are hidden in the UI. |
+| Model thinking suppression | **Verified** | Schema v6 adds `thinking_enabled` (default `"false"`; Settings → "Model Thinking"). For thinking-capable Ollama models the backend sends `"think": false` unless the setting is `"true"`; non-thinking models never receive `think`. Covered by `test_stream_passes_thinking_setting_to_service` and earlier live chat check. |
+| Memory storage and prompt injection | **Verified (basic) / Partial (retrieval)** | Memory entries are persisted in SQLite with FTS5 search (`memory_fts`). When `memory_retrieval_enabled == "true"`, up to 5 global/project memories (importance-ordered) are prepended as a system message; test `test_stream_injects_memory_context_only_when_enabled`. This is **not** semantic/vector retrieval or relevance-ranked RAG. |
+| Skills | **Verified (persistence/CRUD only)** | SQLite-backed CRUD persists across restart (`test_skills_persist_across_connection_restart`, `test_skills_api_crud_and_restart_persistence`). Skills are configuration records only; there is no skill execution engine. |
+| Knowledge Base | **Verified (local CRUD + FTS5 search) / Missing (RAG)** | Schema v5 `knowledge_documents` + `knowledge_fts`; CRUD and full-text search covered by `test_knowledge_crud_search_and_persistence`; UI page uses the API. Knowledge is **not** embedded, not chunked and never injected into chat prompts (no RAG). |
+| Activity feed | **Verified** | `GET /api/activity` aggregates persisted activity records across feature tables (`test_activity_feed_aggregates_persisted_records`); Activity Logs page renders filters and the live feed. |
+| Projects | **Verified (existing Phase 3 CRUD) / UI extended** | Project CRUD, project-scoped conversations and file endpoints exist (`backend/app/api/projects.py`, `files.py`). The UI page was expanded; backend project/file and persistence tests pass. File upload never executes uploaded files. |
+| Database backups | **Verified (list/create/restore API + UI); list bug fixed** | `GET /api/backup` failed with HTTP 500 because `list_backups` omitted the `checksum` field; fixed and covered by `test_backup_list_includes_checksum`. The Settings UI exposes create/restore. The live restore flow was **not** exercised in this batch. |
+| Agents | **Config/CRUD only (Missing orchestration)** | Agents and `agent_activity` are stored in SQLite and exposed via CRUD + activity endpoints. There is **no orchestration engine**, no agent-to-agent communication, no task delegation, no model calls made by agents. Any future agent visualization must only show configured agents and genuinely recorded activity. |
+| Tools | **Simulated execution** | Tool definitions and executions are persisted; `POST /api/tools/{id}/execute` records the attempt and returns a simulated result. No command is executed, no approval workflow is enforced (approval flags are stored only). Safe by virtue of not executing. |
+| Git workspace | **Verified** | Full clone/import/stage/unstage/discard/commit/history/branches/fetch/pull/push/conflict/abort/remote/manage flows; 12 backend tests; live browser flows covered in `docs/GIT_INTEGRATION.md`. |
+| Sidebar navigation and UI shell | **Verified** | 12 routes navigated in-browser with URL-derived active state, back/forward, `?repo=` reload persistence, desktop collapse persistence, 390 px mobile drawer; see `docs/SIDEBAR_NAVIGATION_FIX.md`. |
+| Security boundaries | **Verified by tests** | Loopback-only backend binding, explicit CORS origin (mutating methods allowed only for localhost, non-local origins rejected), no wildcard CORS, Git subprocess/token safeguards (see `docs/GIT_INTEGRATION.md`). |
+
+### Changes since the original audit
+
+1. **Chat reliability** (`backend/app/api/chat.py`, `conversations.py`,
+   `services/ai/ollama_service.py`, `recover_stale_streams`): thinking disabled
+   by default for reasoning models, `thinking_enabled` setting added (migration
+   v6), stale `streaming` messages recovered on startup, setting surfaced in
+   Settings.
+2. **Skills persistence** (`schema.py`, `repositories.py`, `api/skills.py`):
+   completed and proven across connection restarts; tests added.
+3. **Knowledge Base** (new `api/knowledge.py`, schema v5 table + FTS5 index,
+   repository methods, UI page): local CRUD + full-text search. RAG remains
+   missing and is explicitly not claimed.
+4. **Activity feed** (new `api/activity.py`, `services/activity.py`, UI page):
+   aggregates persisted records for a unified local activity timeline.
+5. **Projects, Tools, Agents, Memory, Models, Settings, Chat pages**: UI
+   refreshes and interaction fixes across the frontend; lint errors removed.
+6. **Database backup list fix**: `list_backups` now includes `checksum`.
+7. **Git workspace** (schema v7 `git_repositories`, `api/git.py`,
+   `models/git.py`, `services/git_service.py`, `db/git_repositories.py`,
+   `components/git/*`, `app/git/page.tsx`): complete UI-controlled Git
+   operations with local credential store and hardened subprocess execution.
+   See `docs/GIT_INTEGRATION.md`.
+8. **Sidebar rewrite + UI polish** (`sidebar.tsx`, `use-sidebar.ts`,
+   `header.tsx`, page shells, Quick Actions, `globals.css`): 12-item URL-driven
+   navigation with a new Git item, desktop collapse persistence, mobile
+   drawer, and 6-card Quick Actions. See `docs/SIDEBAR_NAVIGATION_FIX.md`.
+9. **Frontend lint errors in Knowledge Base / Tools pages** fixed (JSX
+   entity escaping) — lint is now fully clean.
+
+### Remaining gaps (honest list)
+
+1. **Tool execution is simulated** — no shell execution, sandboxing or
+   approval workflow exists.
+2. **Agent orchestration is not implemented** — agents are configuration
+   records with activity logging only.
+3. **Knowledge Base has no RAG** — no embeddings, semantic search or chat
+   context injection.
+4. **Memory retrieval is static context injection** (recent/important entries
+   up to 5), not relevance-ranked semantic retrieval.
+5. **Git limitations** — GitHub HTTPS-only remote management, single global
+   token, no rebase/cherry-pick/tag/stash/conflict editor UI, hooks disabled by
+   design; see `docs/GIT_INTEGRATION.md`.
+6. **Backup restore** is implemented in the API and Settings UI but was not
+   exercised live in this batch (listing/creation UI wiring was verified by
+   tests and build only).
+7. **Advanced holographic visualizations** are not part of this batch; they are
+   tracked separately in `docs/ADVANCED_VISUALIZATION_REPORT.md`.
+
+### Updated verification commands
+
+```powershell
+# Backend tests (offline)
+cd backend
+.venv\Scripts\python.exe -m pytest -q
+
+# Frontend checks
+cd frontend
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+---
+
 ## Machine Environment
 
 - Windows 11
@@ -12,7 +128,7 @@ This report documents the findings of a post-Phase 8 integration audit of the el
 - Git 2.55.0
 - Ollama 0.40.26 (running, model: qwen3.5:4b)
 
-## Git State
+## Git State (at the time of the original audit)
 
 - Branch: `main`
 - Working tree: Clean

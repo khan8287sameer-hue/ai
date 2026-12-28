@@ -21,8 +21,8 @@ import {
   Plus,
   Trash2,
   Edit2,
-  RefreshCw,
   AlertCircle,
+  Info,
 } from "lucide-react";
 import {
   getAgents,
@@ -38,9 +38,11 @@ export default function AgentsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [openCreate, setOpenCreate] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [newAgentName, setNewAgentName] = useState("");
   const [newAgentInstructions, setNewAgentInstructions] = useState("");
   const [newAgentModel, setNewAgentModel] = useState("qwen3.5:4b");
+  const [saving, setSaving] = useState(false);
 
   const loadAgents = async () => {
     setLoading(true);
@@ -56,28 +58,56 @@ export default function AgentsPage() {
   };
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     const load = async () => {
       await loadAgents();
     };
     void load();
   }, []);
 
-  const handleCreate = async () => {
-    if (!newAgentName.trim()) return;
+  const openCreateDialog = () => {
+    setEditingId(null);
+    setNewAgentName("");
+    setNewAgentInstructions("");
+    setNewAgentModel("qwen3.5:4b");
+    setError(null);
+    setOpenCreate(true);
+  };
+
+  const openEditDialog = (agent: Agent) => {
+    setEditingId(agent.id);
+    setNewAgentName(agent.name);
+    setNewAgentInstructions(agent.instructions ?? "");
+    setNewAgentModel(agent.model || "qwen3.5:4b");
+    setError(null);
+    setOpenCreate(true);
+  };
+
+  const handleSave = async () => {
+    const name = newAgentName.trim();
+    if (!name || saving) return;
+    setSaving(true);
+    setError(null);
     try {
-      await createAgent({
-        name: newAgentName.trim(),
+      const payload = {
+        name,
         instructions: newAgentInstructions.trim(),
-        model: newAgentModel,
-      });
+        model: newAgentModel.trim() || "qwen3.5:4b",
+      };
+      if (editingId === null) {
+        await createAgent(payload);
+      } else {
+        await updateAgent(editingId, payload);
+      }
       setNewAgentName("");
       setNewAgentInstructions("");
       setNewAgentModel("qwen3.5:4b");
+      setEditingId(null);
       setOpenCreate(false);
       await loadAgents();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create agent");
+      setError(err instanceof Error ? err.message : "Failed to save agent");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -110,8 +140,6 @@ export default function AgentsPage() {
       <Sidebar
         isCollapsed={isCollapsed}
         toggleSidebar={toggleSidebar}
-        activeSection="agents"
-        setActiveSection={() => {}}
         isMobileOpen={isMobileOpen}
         onMobileClose={closeMobileSidebar}
       />
@@ -129,23 +157,33 @@ export default function AgentsPage() {
         />
         <PageWrapper>
           <ContentArea className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-col">
-                <h1 className="text-sm font-semibold text-text-primary">
+                <h2 className="text-sm font-semibold text-text-primary">
                   Agents
-                </h1>
+                </h2>
                 <p className="text-xs text-text-muted">
-                  Configure autonomous AI agents with defined permissions.
+                  Configure AI agent profiles with defined permissions.
                 </p>
               </div>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setOpenCreate(true)}
-              >
+              <Button variant="primary" size="sm" onClick={openCreateDialog}>
                 <Plus className="w-3 h-3" />
                 New Agent
               </Button>
+            </div>
+
+            {/* Honest capability note */}
+            <div className="flex items-start gap-2 rounded-lg border border-neon-green/20 bg-neon-green/5 p-3">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-neon-green" />
+              <p className="text-[11px] leading-relaxed text-text-secondary">
+                Agents are stored as{" "}
+                <span className="font-medium text-text-primary">
+                  configuration only
+                </span>{" "}
+                and can be created, edited, enabled, or disabled. Running an
+                agent autonomously or attaching one to a conversation is not
+                yet implemented.
+              </p>
             </div>
 
             {error && (
@@ -214,15 +252,24 @@ export default function AgentsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() =>
-                            handleToggleEnabled(agent)
-                          }
+                          onClick={() => handleToggleEnabled(agent)}
                         >
                           {agent.is_enabled ? "Disable" : "Enable"}
                         </Button>
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label={`Edit ${agent.name}`}
+                          title="Edit agent"
+                          onClick={() => openEditDialog(agent)}
+                        >
+                          <Edit2 className="w-3 h-3" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Delete ${agent.name}`}
+                          title="Delete agent"
                           onClick={() => handleDelete(agent.id)}
                         >
                           <Trash2 className="w-3 h-3" />
@@ -234,12 +281,21 @@ export default function AgentsPage() {
               </div>
             )}
 
-            {/* Create Agent Dialog */}
+            {/* Create / Edit Agent Dialog */}
             {openCreate && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+                role="dialog"
+                aria-modal="true"
+                aria-label={
+                  editingId === null ? "Create Agent" : "Edit Agent"
+                }
+              >
                 <Card className="w-full max-w-md p-6">
                   <CardHeader>
-                    <CardTitle>Create Agent</CardTitle>
+                    <CardTitle>
+                      {editingId === null ? "Create Agent" : "Edit Agent"}
+                    </CardTitle>
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-3">
@@ -254,8 +310,7 @@ export default function AgentsPage() {
                         onChange={(e) =>
                           setNewAgentInstructions(e.target.value)
                         }
-                        placeholder="Agent instructions (system prompt)"
-                        autoFocus
+                        placeholder="Agent instructions"
                         rows={3}
                         className="w-full rounded border border-border bg-black-deep px-3 py-2 text-xs text-text-muted focus:border-neon-green focus:outline-none"
                       />
@@ -277,6 +332,7 @@ export default function AgentsPage() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        disabled={saving}
                         onClick={() => setOpenCreate(false)}
                       >
                         Cancel
@@ -284,10 +340,14 @@ export default function AgentsPage() {
                       <Button
                         variant="primary"
                         size="sm"
-                        disabled={!newAgentName.trim()}
-                        onClick={handleCreate}
+                        disabled={!newAgentName.trim() || saving}
+                        onClick={handleSave}
                       >
-                        Create Agent
+                        {saving
+                          ? "Saving..."
+                          : editingId === null
+                            ? "Create Agent"
+                            : "Save Changes"}
                       </Button>
                     </div>
                   </CardFooter>

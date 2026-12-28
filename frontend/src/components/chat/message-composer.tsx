@@ -67,6 +67,8 @@ export function MessageComposer({
             size="sm"
             onClick={handleSend}
             disabled={!content.trim() || isDisabled}
+            aria-label="Send message"
+            title="Send message"
           >
             <Send className="w-4 h-4" />
           </Button>

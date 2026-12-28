@@ -4,7 +4,7 @@ import { PageWrapper, ContentArea } from "@/components/layout/page-wrapper";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { useSidebar } from "@/hooks/use-sidebar";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import {
   Card,
@@ -27,7 +27,7 @@ export default function ModelsPage() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [newModelName, setNewModelName] = useState("");
 
-  const loadModels = async () => {
+  const loadModels = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -38,17 +38,17 @@ export default function ModelsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void (async () => {
       await loadModels();
     })();
-  }, []);
+  }, [loadModels]);
 
   const handlePull = async (modelName: string) => {
     setPulling(modelName);
+    setError(null);
     try {
       await pullModel(modelName);
       await loadModels();
@@ -67,6 +67,7 @@ export default function ModelsPage() {
     )
       return;
     setDeleting(modelName);
+    setError(null);
     try {
       await deleteModel(modelName);
       await loadModels();
@@ -80,6 +81,7 @@ export default function ModelsPage() {
   const handlePullNew = async () => {
     if (!newModelName.trim()) return;
     setPulling(newModelName.trim());
+    setError(null);
     try {
       await pullModel(newModelName.trim());
       setNewModelName("");
@@ -96,8 +98,6 @@ export default function ModelsPage() {
       <Sidebar
         isCollapsed={isCollapsed}
         toggleSidebar={toggleSidebar}
-        activeSection="models"
-        setActiveSection={() => {}}
         isMobileOpen={isMobileOpen}
         onMobileClose={closeMobileSidebar}
       />
@@ -115,11 +115,11 @@ export default function ModelsPage() {
         />
         <PageWrapper>
           <ContentArea className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-col">
-                <h1 className="text-sm font-semibold text-text-primary">
+                <h2 className="text-sm font-semibold text-text-primary">
                   Models
-                </h1>
+                </h2>
                 <p className="text-xs text-text-muted">
                   Manage AI models from your local Ollama instance.
                 </p>
@@ -128,7 +128,11 @@ export default function ModelsPage() {
                 variant="primary"
                 size="sm"
                 onClick={() => {
-                  // Pull new model dialog handled below
+                  const input = document.getElementById(
+                    "pull-model-input"
+                  ) as HTMLInputElement | null;
+                  input?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  input?.focus();
                 }}
                 disabled={pulling !== null}
               >
@@ -154,8 +158,12 @@ export default function ModelsPage() {
               <CardContent>
                 <div className="flex flex-col sm:flex-row gap-3">
                   <Input
+                    id="pull-model-input"
                     value={newModelName}
                     onChange={(e) => setNewModelName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void handlePullNew();
+                    }}
                     placeholder="e.g., qwen3.5:4b, llama3.1:8b"
                     disabled={pulling !== null}
                   />
@@ -170,7 +178,7 @@ export default function ModelsPage() {
                 </div>
                 <p className="text-[10px] text-text-muted mt-2">
                   Models are pulled from your local Ollama instance. Large
-                                models may take several minutes to download.
+                  models may take several minutes to download.
                 </p>
               </CardContent>
             </Card>
@@ -180,8 +188,16 @@ export default function ModelsPage() {
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <CardTitle>Installed Models</CardTitle>
-                  <Button variant="ghost" size="sm" onClick={loadModels}>
-                    <RefreshCw className="w-3 h-3" />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={loadModels}
+                    aria-label="Refresh models"
+                    title="Refresh models"
+                  >
+                    <RefreshCw
+                      className={cn("w-3 h-3", loading && "animate-spin")}
+                    />
                   </Button>
                 </div>
               </CardHeader>
@@ -232,7 +248,11 @@ export default function ModelsPage() {
                               </span>
                             </div>
                             <p className="text-xs text-text-muted mt-1">
-                              Size: {(model.size ?? 0 / (1024 * 1024 * 1024)).toFixed(2)} GB
+                              Size:{" "}
+                              {((model.size ?? 0) / (1024 * 1024 * 1024)).toFixed(
+                                2
+                              )}{" "}
+                              GB
                             </p>
                           </div>
                           <div className="flex items-center gap-2">
@@ -241,10 +261,12 @@ export default function ModelsPage() {
                               size="sm"
                               disabled={pulling !== null || pulling === model.name}
                               onClick={() => handlePull(model.name)}
+                              aria-label={`Pull ${model.name}`}
+                              title={`Pull ${model.name} again (re-downloads from Ollama)`}
                             >
                               {pulling === model.name ? (
                                 <span className="flex items-center gap-1">
-                                  <span className="w-3 h-3">⟳</span>
+                                  <RefreshCw className="w-3 h-3 animate-spin" />
                                   Pulling...
                                 </span>
                               ) : (
@@ -256,10 +278,12 @@ export default function ModelsPage() {
                               size="sm"
                               disabled={deleting !== null || deleting === model.name}
                               onClick={() => handleDelete(model.name)}
+                              aria-label={`Delete ${model.name}`}
+                              title={`Delete ${model.name}`}
                             >
                               {deleting === model.name ? (
                                 <span className="flex items-center gap-1">
-                                  <span className="w-3 h-3">⟳</span>
+                                  <RefreshCw className="w-3 h-3 animate-spin" />
                                 </span>
                               ) : (
                                 <Trash2 className="w-3 h-3" />

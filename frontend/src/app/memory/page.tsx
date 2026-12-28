@@ -5,7 +5,7 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { useMemory } from "@/hooks/use-memory";
 import { useSidebar } from "@/hooks/use-sidebar";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import {
   Card,
@@ -17,15 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import {
-  Save,
-  Trash2,
-  Edit2,
-  Filter,
-  Search,
-  RefreshCw,
-  AlertTriangle,
-} from "lucide-react";
+import { Save, Trash2, Edit2, AlertTriangle } from "lucide-react";
 
 const CATEGORIES = [
   "fact",
@@ -43,12 +35,12 @@ export default function MemoryPage() {
     loading,
     error,
     retrievalEnabled,
+    retrievalSaving,
     setRetrievalEnabled,
     create,
     update,
     remove,
     clear,
-    search,
   } = useMemory();
 
   const [openCreate, setOpenCreate] = useState(false);
@@ -58,13 +50,21 @@ export default function MemoryPage() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editContent, setEditContent] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
-  useEffect(() => {
-    // Initial load handled by hook
-  }, []);
+  const handleRetrievalToggle = async (enabled: boolean) => {
+    try {
+      await setRetrievalEnabled(enabled);
+    } catch {
+      // Error state is set by the hook and shown in the page banner.
+    }
+  };
 
   const handleCreate = async () => {
-    if (!newContent.trim()) return;
+    if (!newContent.trim() || creating) return;
+    setCreating(true);
     try {
       await create({
         content: newContent.trim(),
@@ -74,8 +74,27 @@ export default function MemoryPage() {
       });
       setNewContent("");
       setOpenCreate(false);
-    } catch (err) {
+    } catch {
       // Error already set by hook
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleSaveEdit = async () => {
+    if (editingId === null || !editContent.trim() || savingEdit) return;
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      await update(editingId, { content: editContent.trim() });
+      setEditingId(null);
+      setEditContent("");
+    } catch (err) {
+      setEditError(
+        err instanceof Error ? err.message : "Failed to update memory"
+      );
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -83,7 +102,7 @@ export default function MemoryPage() {
     if (window.confirm("Delete this memory entry?")) {
       try {
         await remove(id);
-      } catch (err) {
+      } catch {
         // Error already set by hook
       }
     }
@@ -93,7 +112,7 @@ export default function MemoryPage() {
     if (window.confirm("Clear all memory entries? This cannot be undone.")) {
       try {
         await clear();
-      } catch (err) {
+      } catch {
         // Error already set by hook
       }
     }
@@ -122,8 +141,6 @@ export default function MemoryPage() {
       <Sidebar
         isCollapsed={isCollapsed}
         toggleSidebar={toggleSidebar}
-        activeSection="memory"
-        setActiveSection={() => {}}
         isMobileOpen={isMobileOpen}
         onMobileClose={closeMobileSidebar}
       />
@@ -143,7 +160,7 @@ export default function MemoryPage() {
           <ContentArea className="space-y-6">
             <div className="flex items-center justify-between">
               <div className="flex flex-col">
-                <h1 className="text-sm font-semibold text-text-primary">Memory</h1>
+                <h2 className="text-sm font-semibold text-text-primary">Memory</h2>
                 <p className="text-xs text-text-muted">
                   Persistent memories help the AI retain useful information
                   between conversations.
@@ -168,22 +185,24 @@ export default function MemoryPage() {
               </div>
             )}
 
-            {/* Controls */}
-            <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
-              <div className="flex items-center gap-2">
+            {/* Controls - wrap on narrow viewports to avoid horizontal overflow */}
+            <div className="flex flex-col gap-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <input
                   type="text"
                   placeholder="Search memories..."
+                  aria-label="Search memories"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full sm:w-64 rounded border border-border bg-black-deep px-3 py-2 text-xs placeholder:text-text-muted focus:border-neon-green focus:outline-none"
+                  className="min-w-0 flex-1 basis-44 rounded border border-border bg-black-deep px-3 py-2 text-xs placeholder:text-text-muted focus:border-neon-green focus:outline-none"
                 />
                 <select
                   value={selectedCategory ?? ""}
                   onChange={(e) =>
                     setSelectedCategory(e.target.value || null)
                   }
-                  className="rounded border border-border bg-black-deep px-3 py-2 text-xs text-text-muted focus:border-neon-green focus:outline-none"
+                  aria-label="Filter by category"
+                  className="shrink-0 rounded border border-border bg-black-deep px-3 py-2 text-xs text-text-muted focus:border-neon-green focus:outline-none"
                 >
                   <option value="">All Categories</option>
                   {CATEGORIES.map((cat) => (
@@ -193,15 +212,23 @@ export default function MemoryPage() {
                   ))}
                 </select>
               </div>
-              <div className="flex items-center gap-3 pt-2 sm:pt-0">
-                <label className="flex items-center gap-2 text-[10px] text-text-muted cursor-pointer">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="flex cursor-pointer items-center gap-2 text-[11px] text-text-muted">
                   <input
                     type="checkbox"
                     checked={retrievalEnabled}
-                    onChange={(e) => setRetrievalEnabled(e.target.checked)}
-                    className="rounded border-border bg-black-deep text-neon-green focus:ring-neon-green"
+                    disabled={retrievalSaving}
+                    onChange={(e) =>
+                      void handleRetrievalToggle(e.target.checked)
+                    }
+                    className="h-4 w-4 rounded border-border accent-neon-green"
                   />
                   Enable memory retrieval
+                  {retrievalSaving && (
+                    <span className="text-[10px] text-text-muted">
+                      (saving...)
+                    </span>
+                  )}
                 </label>
                 <Button
                   variant="ghost"
@@ -271,9 +298,12 @@ export default function MemoryPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label={`Edit memory ${memory.id}`}
+                          title="Edit memory"
                           onClick={() => {
                             setEditingId(memory.id);
                             setEditContent(memory.content);
+                            setEditError(null);
                           }}
                         >
                           <Edit2 className="w-3 h-3" />
@@ -281,6 +311,8 @@ export default function MemoryPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label={`Delete memory ${memory.id}`}
+                          title="Delete memory"
                           onClick={() => handleDelete(memory.id)}
                         >
                           <Trash2 className="w-3 h-3" />
@@ -294,7 +326,12 @@ export default function MemoryPage() {
 
             {/* Create Memory Dialog */}
             {openCreate && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Add Memory"
+              >
                 <Card className="w-full max-w-sm p-6">
                   <CardHeader>
                     <CardTitle>Add Memory</CardTitle>
@@ -327,6 +364,7 @@ export default function MemoryPage() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        disabled={creating}
                         onClick={() => setOpenCreate(false)}
                       >
                         Cancel
@@ -334,10 +372,10 @@ export default function MemoryPage() {
                       <Button
                         variant="primary"
                         size="sm"
-                        disabled={!newContent.trim()}
+                        disabled={!newContent.trim() || creating}
                         onClick={handleCreate}
                       >
-                        Add Memory
+                        {creating ? "Saving..." : "Add Memory"}
                       </Button>
                     </div>
                   </CardFooter>
@@ -347,37 +385,56 @@ export default function MemoryPage() {
 
             {/* Edit Memory Dialog */}
             {editingId !== null && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Edit Memory"
+              >
                 <Card className="w-full max-w-sm p-6">
                   <CardHeader>
                     <CardTitle>Edit Memory</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <Input
-                      value={editContent}
-                      onChange={(e) => setEditContent(e.target.value)}
-                      autoFocus
-                    />
+                    <div className="space-y-3">
+                      <Input
+                        value={editContent}
+                        onChange={(e) => setEditContent(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void handleSaveEdit();
+                        }}
+                        autoFocus
+                      />
+                      {editError && (
+                        <div
+                          role="alert"
+                          className="rounded-lg border border-ef4444/30 bg-ef4444/10 p-2.5"
+                        >
+                          <p className="text-xs text-ef4444">{editError}</p>
+                        </div>
+                      )}
+                    </div>
                   </CardContent>
                   <CardFooter>
                     <div className="flex gap-2">
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => setEditingId(null)}
+                        disabled={savingEdit}
+                        onClick={() => {
+                          setEditingId(null);
+                          setEditError(null);
+                        }}
                       >
                         Cancel
                       </Button>
                       <Button
                         variant="primary"
                         size="sm"
-                        disabled={!editContent.trim()}
-                        onClick={() => {
-                          // We'd call update here, but need the hook's update function
-                          setEditingId(null);
-                        }}
+                        disabled={!editContent.trim() || savingEdit}
+                        onClick={() => void handleSaveEdit()}
                       >
-                        Save
+                        {savingEdit ? "Saving..." : "Save"}
                       </Button>
                     </div>
                   </CardFooter>

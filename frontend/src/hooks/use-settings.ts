@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useState, useEffect } from "react";
-import type { SettingItem } from "@/types";
 import { getSettings, updateSettings, resetSettings } from "@/lib/api";
 
 export function useSettings() {

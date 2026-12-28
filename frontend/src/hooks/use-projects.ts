@@ -5,7 +5,6 @@ import type { Project } from "@/types";
 import {
   getProjects,
   createProject,
-  getProject,
   updateProject,
   deleteProject,
   getProjectConversations,

@@ -1,15 +1,13 @@
 "use client";
 
 import { useCallback, useState, useEffect } from "react";
-import type { Conversation, Message } from "@/types";
+import type { Conversation } from "@/types";
 import {
   getConversations,
   createConversation,
-  getConversation,
   updateConversation,
   deleteConversation,
   getMessages,
-  createProjectConversation,
 } from "@/lib/api";
 
 export function useConversations(projectId?: number) {

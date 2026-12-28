@@ -5,19 +5,22 @@ import type { MemoryEntry } from "@/types";
 import {
   getMemories,
   createMemory,
-  getMemory,
   updateMemory,
   deleteMemory,
   clearMemories,
   retrieveMemories,
   searchMemories,
+  getSettings,
+  updateSettings,
 } from "@/lib/api";
 
 export function useMemory(projectId?: number) {
   const [memories, setMemories] = useState<MemoryEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [retrievalEnabled, setRetrievalEnabled] = useState(true);
+  // Mirrors the persisted `memory_retrieval_enabled` application setting.
+  const [retrievalEnabled, setRetrievalEnabledState] = useState(true);
+  const [retrievalSaving, setRetrievalSaving] = useState(false);
 
   const loadMemories = useCallback(async () => {
     setLoading(true);
@@ -36,6 +39,45 @@ export function useMemory(projectId?: number) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadMemories();
   }, [loadMemories]);
+
+  // Load the persisted retrieval setting from the backend.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await getSettings();
+        const value = res.settings.memory_retrieval_enabled;
+        if (cancelled || value === undefined) return;
+        setRetrievalEnabledState(value === "true");
+      } catch {
+        // Keep the default (enabled) if settings cannot be loaded.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const setRetrievalEnabled = useCallback(async (enabled: boolean) => {
+    setRetrievalSaving(true);
+    setError(null);
+    try {
+      const res = await updateSettings({
+        settings: { memory_retrieval_enabled: String(enabled) },
+      });
+      const value = res.settings.memory_retrieval_enabled;
+      setRetrievalEnabledState(value === undefined ? enabled : value === "true");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update memory retrieval setting"
+      );
+      throw err;
+    } finally {
+      setRetrievalSaving(false);
+    }
+  }, []);
 
   const create = useCallback(
     async (data: { content: string; category?: string; source?: string; importance?: number }) => {
@@ -126,6 +168,7 @@ export function useMemory(projectId?: number) {
     loading,
     error,
     retrievalEnabled,
+    retrievalSaving,
     setRetrievalEnabled,
     loadMemories,
     create,

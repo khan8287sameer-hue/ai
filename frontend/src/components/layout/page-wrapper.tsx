@@ -10,7 +10,7 @@ interface PageWrapperProps {
 
 export function PageWrapper({ className, children }: PageWrapperProps) {
   return (
-    <div className={cn("min-h-screen bg-black-deep", className)}>
+    <div className={cn("bg-black-deep", className)}>
       {children}
     </div>
   );

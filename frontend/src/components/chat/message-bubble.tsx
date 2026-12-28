@@ -26,7 +26,7 @@ export function MessageBubble({
   return (
     <div
       className={cn(
-        "flex w-full max-w-[85%]",
+        "group flex w-full max-w-[85%]",
         isUser ? "flex-row-reverse ml-auto" : "mr-auto"
       )}
     >

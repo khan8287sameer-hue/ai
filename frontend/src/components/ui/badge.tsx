@@ -19,9 +19,9 @@ export function Badge({
     success:
       "border-neon-green/30 bg-neon-green/10 text-neon-green",
     warning:
-      "border-f59e0b/30 bg-f59e0b/10 text-f59e0b",
+      "border-status-warning/30 bg-status-warning/10 text-status-warning",
     destructive:
-      "border-ef4444/30 bg-ef4444/10 text-ef4444",
+      "border-status-disconnected/30 bg-status-disconnected/10 text-status-disconnected",
   };
 
   return (

@@ -46,7 +46,14 @@
 }
 
 body {
-  background: var(--color-black-deep);
+  background:
+    radial-gradient(
+      1100px 520px at 50% -12%,
+      rgba(0, 255, 136, 0.055),
+      transparent 62%
+    ),
+    var(--color-black-deep);
+  background-attachment: fixed;
   color: var(--color-text-primary);
   font-family: var(--font-sans);
 }

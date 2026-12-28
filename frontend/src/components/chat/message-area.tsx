@@ -8,9 +8,11 @@ import type { Message } from "@/types";
 interface MessageAreaProps {
   messages: Message[];
   isTyping: boolean;
+  isLoading?: boolean;
   streamError: string | null;
   onStop: () => void;
   onCopy?: (content: string) => void;
+  onDismissError?: () => void;
   onRegenerate?: (messageId: number) => void;
   onEdit?: (message: Message) => void;
   onDelete?: (messageId: number) => void;
@@ -19,23 +21,34 @@ interface MessageAreaProps {
 export function MessageArea({
   messages,
   isTyping,
+  isLoading = false,
   streamError,
   onStop,
   onCopy,
+  onDismissError,
   onRegenerate,
   onEdit,
   onDelete,
 }: MessageAreaProps) {
+  if (isLoading) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
+        <Loader2 className="h-6 w-6 animate-spin text-neon-green" />
+        <p className="text-sm text-text-muted">Loading conversation...</p>
+      </div>
+    );
+  }
+
   if (messages.length === 0 && !isTyping && !streamError) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-center px-8">
-        <div className="w-16 h-16 rounded-lg bg-surface border border-border flex items-center justify-center mb-6">
-          <MessageCircle className="w-8 h-8 text-text-muted" />
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-8 text-center">
+        <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-lg border border-border bg-surface">
+          <MessageCircle className="h-8 w-8 text-text-muted" />
         </div>
-        <h3 className="text-lg font-semibold text-text-primary mb-2">
+        <h3 className="mb-2 text-lg font-semibold text-text-primary">
           Start a conversation
         </h3>
-        <p className="text-text-muted max-w-sm">
+        <p className="max-w-sm text-text-muted">
           Type your first message below to chat with your local AI model.
         </p>
       </div>
@@ -43,24 +56,28 @@ export function MessageArea({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 space-y-4">
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
       {streamError && (
-        <div className="flex items-center gap-3 p-4 rounded-lg border border-ef4444/30 bg-ef4444/10">
-          <AlertCircle className="w-5 h-5 text-ef4444" />
-          <div>
-            <p className="text-sm text-text-primary">{streamError}</p>
-            <p className="text-xs text-text-muted">
+        <div className="flex items-start gap-3 rounded-lg border border-status-disconnected/30 bg-status-disconnected/10 p-4">
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-status-disconnected" />
+          <div className="min-w-0 flex-1">
+            <p className="break-words text-sm text-text-primary">
+              {streamError}
+            </p>
+            <p className="mt-1 text-xs text-text-muted">
               Check that Ollama is running and the model is installed.
             </p>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {}}
-            disabled
-          >
-            Retry
-          </Button>
+          {onDismissError && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onDismissError}
+              className="shrink-0"
+            >
+              Dismiss
+            </Button>
+          )}
         </div>
       )}
 
