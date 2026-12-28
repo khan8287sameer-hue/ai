@@ -228,6 +228,22 @@ export default function CybersecurityPage() {
           subtitle="Real local security tools, skills, assessments, and findings. No fabricated data."
         />
 
+        <div className="flex items-center justify-between mb-4">
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            disabled={loading}
+            className="flex items-center gap-2 rounded-lg border border-border bg-black-deep px-3 py-2 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:opacity-50 transition-colors"
+          >
+            {loading ? (
+              <div className="h-3 w-3 rounded-full border-2 border-border/50 border-t-viz-cyan animate-spin" />
+            ) : (
+              <RefreshCw className="w-3 h-3" />
+            )}
+            <span>Refresh data</span>
+          </button>
+        </div>
+
         {error && (
           <div role="alert" className="mb-4 rounded-lg border border-viz-red/30 bg-viz-red/5 p-3">
             <div className="flex items-center gap-2">

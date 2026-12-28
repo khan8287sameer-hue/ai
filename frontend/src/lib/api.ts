@@ -635,6 +635,148 @@ export async function getToolExecutions(
 }
 
 // ---------------------------------------------------------------------------
+// AI task orchestration (planner: NL request -> ordered, approvable subtasks)
+// ---------------------------------------------------------------------------
+
+export interface TaskSubtask {
+  id?: number;
+  title: string;
+  description: string;
+  command: string | null;
+  shell: string;
+  rationale: string;
+  status: "pending" | "approved" | "rejected" | "executed" | "failed" | "cancelled";
+  risk_level: string;
+  risk_reasons: string[];
+  forbidden: boolean;
+  requires_approval: boolean;
+  approval_id: number | null;
+  exit_code: number | null;
+  output: string | null;
+  error: string | null;
+}
+
+export interface TaskPlan {
+  id: number;
+  title: string;
+  description: string;
+  request: string;
+  status: string;
+  source: string;
+  subtasks: TaskSubtask[];
+  summary: string;
+  created_at: string;
+  updated_at: string;
+  model?: string;
+  shell?: string;
+  cwd?: string;
+  note?: string;
+}
+
+export interface TaskPlansResponse {
+  plans: TaskPlan[];
+  total: number;
+}
+
+export interface TaskStatusResponse {
+  plan_id: number;
+  status: string;
+  subtask_count: number;
+  subtask_statuses: Record<string, number>;
+  pending_approvals: number;
+  executable: boolean;
+  title: string;
+  request: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function createTask(
+  data: {
+    request: string;
+    shell?: string;
+    cwd?: string;
+    source?: string;
+  }
+): Promise<TaskPlan> {
+  return fetchJson<TaskPlan>("/api/tasks", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function listTasks(
+  status?: string,
+  limit?: number
+): Promise<TaskPlansResponse> {
+  const params = new URLSearchParams();
+  if (status && status !== "all") params.set("status", status);
+  if (limit !== undefined) params.set("limit", String(limit));
+  const query = params.toString() ? `?${params.toString()}` : "";
+  return fetchJson<TaskPlansResponse>(`/api/tasks${query}`);
+}
+
+export async function getTask(id: number): Promise<TaskPlan> {
+  return fetchJson<TaskPlan>(`/api/tasks/${id}`);
+}
+
+export async function approveTask(
+  id: number,
+  data: { note?: string }
+): Promise<TaskPlan> {
+  return fetchJson<TaskPlan>(`/api/tasks/${id}/approve`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function cancelTask(
+  id: number,
+  data: { reason?: string }
+): Promise<TaskPlan> {
+  return fetchJson<TaskPlan>(`/api/tasks/${id}/cancel`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function taskStatus(id: number): Promise<TaskStatusResponse> {
+  return fetchJson<TaskStatusResponse>(`/api/tasks/${id}/status`);
+}
+
+// Terminal approval decisions for individual subtask approvals (per-subtask
+// approve/reject/cancel), used alongside the plan-level task API.
+export async function approveTerminalApproval(
+  id: number,
+  data: { note?: string; execute?: boolean }
+): Promise<{ id: number; status: string; output: string | null; error: string | null; exit_code: number | null; executed_at: string | null }> {
+  return fetchJson(`/terminal/approvals/${id}/approve`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function rejectTerminalApproval(
+  id: number,
+  data: { reason?: string }
+): Promise<{ id: number; status: string }> {
+  return fetchJson(`/terminal/approvals/${id}/reject`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function cancelTerminalApproval(
+  id: number,
+  data: { reason?: string }
+): Promise<{ id: number; status: string }> {
+  return fetchJson(`/terminal/approvals/${id}/cancel`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Skills
 // ---------------------------------------------------------------------------
 
