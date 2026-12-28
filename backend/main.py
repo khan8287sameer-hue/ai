@@ -35,6 +35,7 @@ from app.api.system import router as system_router
 from app.api.terminal import router as terminal_router
 from app.api.tools import router as tools_router
 from app.api.visualizations import router as visualizations_router
+from app.api.local_projects import router as local_projects_router
 from app.api.cybersecurity import router as cybersecurity_router
 from app.db.migrations import initialize_database
 from app.core.config import settings
@@ -141,6 +142,9 @@ app.include_router(terminal_router, prefix="/api")
 
 # Cybersecurity Ecosystem (tool registry, skills, assessments, findings)
 app.include_router(cybersecurity_router, prefix="/api")
+
+# Local Project Management (folder picker, project registration)
+app.include_router(local_projects_router, prefix="/api")
 
 # Backup and recovery
 app.include_router(backup_router, prefix="/api")

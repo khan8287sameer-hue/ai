@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 CREATE_TABLES = [
     """
@@ -469,6 +469,28 @@ CREATE_TABLES = [
             CHECK (is_active IN (0, 1))
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS local_projects (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        absolute_path TEXT NOT NULL UNIQUE,
+        detected_tech TEXT NOT NULL DEFAULT '[]',
+        package_manager TEXT DEFAULT '',
+        git_repository INTEGER NOT NULL DEFAULT 0 CHECK (git_repository IN (0, 1)),
+        git_branch TEXT DEFAULT '',
+        git_status TEXT DEFAULT 'unknown',
+        source_directories TEXT NOT NULL DEFAULT '[]',
+        build_commands TEXT NOT NULL DEFAULT '[]',
+        test_commands TEXT NOT NULL DEFAULT '[]',
+        registration_timestamp TEXT NOT NULL DEFAULT (datetime('now')),
+        last_opened_timestamp TEXT,
+        indexing_status TEXT NOT NULL DEFAULT 'pending' CHECK (indexing_status IN ('pending', 'indexing', 'indexed', 'failed')),
+        project_health TEXT DEFAULT 'unknown' CHECK (project_health IN ('unknown', 'healthy', 'warning', 'error', 'unavailable')),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'unavailable')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
 ]
 
 # Indexes for performance
@@ -529,6 +551,10 @@ CREATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_cyber_asset_inventory_assessment_id ON cyber_asset_inventory(assessment_id)",
     "CREATE INDEX IF NOT EXISTS idx_cyber_asset_inventory_type ON cyber_asset_inventory(asset_type)",
     "CREATE INDEX IF NOT EXISTS idx_cyber_asset_inventory_parent ON cyber_asset_inventory(parent_asset_id)",
+    "CREATE INDEX IF NOT EXISTS idx_local_projects_absolute_path ON local_projects(absolute_path)",
+    "CREATE INDEX IF NOT EXISTS idx_local_projects_status ON local_projects(status)",
+    "CREATE INDEX IF NOT EXISTS idx_local_projects_indexing_status ON local_projects(indexing_status)",
+    "CREATE INDEX IF NOT EXISTS idx_local_projects_detected_tech ON local_projects(detected_tech)",
 ]
 
 # FTS5 virtual tables for search
@@ -690,6 +716,7 @@ SCHEMA_MIGRATIONS = [
     (7, "git_repositories"),
     (8, "terminal_sessions_approvals"),
     (9, "cybersecurity_ecosystem"),
+    (10, "local_projects"),
 ]
 
 INSERT_SCHEMA_VERSION = [

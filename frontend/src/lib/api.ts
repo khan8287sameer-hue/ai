@@ -1599,3 +1599,147 @@ export async function abortGitMerge(
 }> {
   return fetchJson(repoPath(id, "/merge/abort"), { method: "POST" });
 }
+
+// ---------------------------------------------------------------------------
+// Local Projects (local folder picker)
+// ---------------------------------------------------------------------------
+
+export interface LocalProject {
+  id: number;
+  name: string;
+  absolute_path: string;
+  detected_tech: string[];
+  package_manager: string;
+  git_repository: boolean;
+  git_branch: string;
+  git_status: string;
+  source_directories: string[];
+  build_commands: string[];
+  test_commands: string[];
+  registration_timestamp: string;
+  last_opened_timestamp: string | null;
+  indexing_status: string;
+  project_health: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LocalProjectListResponse {
+  projects: LocalProject[];
+  total: number;
+}
+
+export interface LocalProjectListResponse {
+  projects: LocalProject[];
+  total: number;
+}
+
+export interface LocalProjectCreate {
+  name: string;
+  absolute_path: string;
+  detected_tech?: string[];
+  package_manager?: string;
+  git_repository?: boolean;
+  git_branch?: string;
+  git_status?: string;
+  source_directories?: string[];
+  build_commands?: string[];
+  test_commands?: string[];
+}
+
+export interface LocalProjectUpdate {
+  name?: string;
+  detected_tech?: string[];
+  package_manager?: string;
+  git_repository?: boolean;
+  git_branch?: string;
+  git_status?: string;
+  source_directories?: string[];
+  build_commands?: string[];
+  test_commands?: string[];
+  last_opened_timestamp?: string;
+  indexing_status?: string;
+  project_health?: string;
+  status?: string;
+}
+
+export interface PathValidationResponse {
+  valid: boolean;
+  canonical_path: string;
+  exists: boolean;
+  is_directory: boolean;
+  is_readable: boolean;
+  warnings: string[];
+  errors: string[];
+  detected_tech: string[];
+  git_info: any;
+  package_manager: string;
+  source_dirs: string[];
+  build_commands: string[];
+  test_commands: string[];
+}
+
+export interface PathValidationRequest {
+  path: string;
+}
+
+export async function validateLocalPath(
+  path: string
+): Promise<PathValidationResponse> {
+  return fetchJson<PathValidationResponse>("/api/local-projects/validate-path", {
+    method: "POST",
+    body: JSON.stringify({ path }),
+  });
+}
+
+export async function getLocalProjects(): Promise<LocalProject[]> {
+  const res = await fetchJson<LocalProjectListResponse>("/api/local-projects");
+  return res.projects;
+}
+
+export async function getLocalProject(id: number): Promise<LocalProject> {
+  return fetchJson<LocalProject>(`/api/local-projects/${id}`);
+}
+
+export async function createLocalProject(
+  data: LocalProjectCreate
+): Promise<LocalProject> {
+  return fetchJson<LocalProject>("/api/local-projects", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateLocalProject(
+  id: number,
+  data: LocalProjectUpdate
+): Promise<LocalProject> {
+  return fetchJson<LocalProject>(`/api/local-projects/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteLocalProject(id: number): Promise<void> {
+  return fetchJson<void>(`/api/local-projects/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export async function verifyLocalProject(id: number): Promise<{
+  exists: boolean;
+  is_directory: boolean;
+  path: string;
+  status: string;
+}> {
+  return fetchJson<{
+    exists: boolean;
+    is_directory: boolean;
+    path: string;
+    status: string;
+  }>(`/api/local-projects/${id}/verify`, {
+    method: "POST",
+  });
+}
+

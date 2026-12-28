@@ -874,3 +874,78 @@ class CyberAssetInventoryResponse(CyberAssetInventoryBase):
 class CyberAssetInventoryListResponse(BaseModel):
     assets: List[CyberAssetInventoryResponse]
     total: int
+
+
+# ============================================================================
+# Local Project Models
+# ============================================================================
+
+class LocalProjectBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    absolute_path: str = Field(..., min_length=1)
+    detected_tech: Optional[List[str]] = Field(default_factory=list)
+    package_manager: Optional[str] = ""
+    git_repository: bool = False
+    git_branch: Optional[str] = ""
+    git_status: Optional[str] = "unknown"
+    source_directories: Optional[List[str]] = Field(default_factory=list)
+    build_commands: Optional[List[str]] = Field(default_factory=list)
+    test_commands: Optional[List[str]] = Field(default_factory=list)
+
+
+class LocalProjectCreate(LocalProjectBase):
+    pass
+
+
+class LocalProjectUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=200)
+    description: Optional[str] = None
+    detected_tech: Optional[List[str]] = None
+    package_manager: Optional[str] = None
+    git_repository: Optional[bool] = None
+    git_branch: Optional[str] = None
+    git_status: Optional[str] = None
+    source_directories: Optional[List[str]] = None
+    build_commands: Optional[List[str]] = None
+    test_commands: Optional[List[str]] = None
+    last_opened_timestamp: Optional[str] = None
+    indexing_status: Optional[str] = Field(None, pattern="^(pending|indexing|indexed|failed)$")
+    project_health: Optional[str] = Field(None, pattern="^(unknown|healthy|warning|error|unavailable)$")
+    status: Optional[str] = Field(None, pattern="^(active|inactive|unavailable)$")
+
+
+class LocalProjectResponse(LocalProjectBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    registration_timestamp: str
+    last_opened_timestamp: Optional[str] = None
+    indexing_status: str
+    project_health: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class LocalProjectListResponse(BaseModel):
+    projects: List[LocalProjectResponse]
+    total: int
+
+
+# ============================================================================
+# Local Project Path Validation Models
+# ============================================================================
+
+class PathValidationRequest(BaseModel):
+    path: str = Field(..., min_length=1)
+
+
+class PathValidationResponse(BaseModel):
+    valid: bool
+    canonical_path: str
+    exists: bool
+    is_directory: bool
+    is_readable: bool
+    warnings: List[str] = Field(default_factory=list)
+    errors: List[str] = Field(default_factory=list)
+    detected_tech: Optional[List[str]] = None
+    git_info: Optional[Dict[str, Any]] = None

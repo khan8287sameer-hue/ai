@@ -3181,3 +3181,463 @@ def get_asset(asset_id: int) -> Optional[dict]:
         _parse_json_field(result, "geolocation", {})
         return result
     return None
+
+
+# ============================================================================
+# Local Project Management
+# ============================================================================
+
+def validate_local_path(path_str: str) -> Dict[str, Any]:
+    """Validate a local path for project registration.
+
+    Performs canonical path resolution, symlink/junction escape detection,
+    readability checks, and tech stack detection.
+    """
+    import json as _json
+    import subprocess as _subprocess
+    warnings = []
+    errors = []
+
+    if not path_str or not path_str.strip():
+        return {
+            "valid": False,
+            "canonical_path": "",
+            "exists": False,
+            "is_directory": False,
+            "is_readable": False,
+            "warnings": ["Path is empty"],
+            "errors": ["Path is required"],
+            "detected_tech": [],
+            "git_info": {},
+            "package_manager": "",
+            "source_dirs": [],
+            "build_commands": [],
+            "test_commands": [],
+        }
+
+    try:
+        raw_path = Path(path_str.strip())
+        canonical = raw_path.resolve(strict=False)
+    except (OSError, ValueError) as exc:
+        return {
+            "valid": False,
+            "canonical_path": path_str.strip(),
+            "exists": False,
+            "is_directory": False,
+            "is_readable": False,
+            "warnings": [],
+            "errors": [f"Invalid path: {exc}"],
+            "detected_tech": [],
+            "git_info": {},
+            "package_manager": "",
+            "source_dirs": [],
+            "build_commands": [],
+            "test_commands": [],
+        }
+
+    if not canonical.exists():
+        return {
+            "valid": False,
+            "canonical_path": str(canonical),
+            "exists": False,
+            "is_directory": False,
+            "is_readable": False,
+            "warnings": warnings,
+            "errors": [f"Path does not exist: {canonical}"],
+            "detected_tech": [],
+            "git_info": {},
+            "package_manager": "",
+            "source_dirs": [],
+            "build_commands": [],
+            "test_commands": [],
+        }
+
+    if not canonical.is_dir():
+        return {
+            "valid": False,
+            "canonical_path": str(canonical),
+            "exists": True,
+            "is_directory": False,
+            "is_readable": False,
+            "warnings": warnings,
+            "errors": [f"Path is not a directory: {canonical}"],
+            "detected_tech": [],
+            "git_info": {},
+            "package_manager": "",
+            "source_dirs": [],
+            "build_commands": [],
+            "test_commands": [],
+        }
+
+    try:
+        list(canonical.iterdir())
+        is_readable = True
+    except (OSError, PermissionError):
+        is_readable = False
+        warnings.append(f"Directory may not be fully readable: {canonical}")
+
+    symlink_warnings = _check_symlink_escape(canonical)
+    warnings.extend(symlink_warnings)
+
+    detection = _detect_tech_stack(canonical)
+
+    return {
+        "valid": True and is_readable,
+        "canonical_path": str(canonical),
+        "exists": True,
+        "is_directory": True,
+        "is_readable": is_readable,
+        "warnings": warnings,
+        "errors": [] if is_readable else ["Directory is not readable"],
+        "detected_tech": detection["tech"],
+        "git_info": detection.get("git_info", {}),
+        "package_manager": detection.get("package_manager", ""),
+        "source_dirs": detection.get("source_dirs", []),
+        "build_commands": detection.get("build_commands", []),
+        "test_commands": detection.get("test_commands", []),
+    }
+
+
+def _detect_tech_stack(path: Path) -> Dict[str, Any]:
+    """Detect technology stack of a local project directory."""
+    tech = []
+    package_manager = ""
+    source_dirs = []
+    build_commands = []
+    test_commands = []
+    git_info = {}
+
+    try:
+        entries = list(path.iterdir())
+    except OSError:
+        return {
+            "tech": tech,
+            "package_manager": package_manager,
+            "source_dirs": source_dirs,
+            "build_commands": build_commands,
+            "test_commands": test_commands,
+            "git_info": git_info,
+        }
+
+    entry_names = {e.name for e in entries}
+
+    if "package.json" in entry_names:
+        tech.append("javascript")
+        tech.append("nodejs")
+        package_manager = "npm"
+        try:
+            pkg_json = json.loads((path / "package.json").read_text(encoding="utf-8"))
+            deps = {**pkg_json.get("dependencies", {}), **pkg_json.get("devDependencies", {})}
+            if "react" in deps or "react-dom" in deps:
+                tech.append("react")
+            if "next" in deps:
+                tech.append("nextjs")
+            if "typescript" in deps:
+                tech.append("typescript")
+            scripts = pkg_json.get("scripts", {})
+            if "build" in scripts:
+                build_commands.append("npm run build")
+            if "test" in scripts:
+                test_commands.append("npm test")
+        except (json.JSONDecodeError, OSError):
+            pass
+
+    if "requirements.txt" in entry_names or "setup.py" in entry_names or "pyproject.toml" in entry_names:
+        tech.append("python")
+        package_manager = "pip"
+        if "pyproject.toml" in entry_names:
+            package_manager = "poetry/pip"
+
+    if any(f.endswith((".java",)) for f in entry_names) or "pom.xml" in entry_names or "build.gradle" in entry_names:
+        tech.append("java")
+        if "pom.xml" in entry_names:
+            package_manager = "maven"
+        if "build.gradle" in entry_names:
+            package_manager = "gradle"
+
+    if any(f.endswith((".cpp", ".c", ".h", ".hpp")) for f in entry_names) or "CMakeLists.txt" in entry_names or "Makefile" in entry_names:
+        tech.append("cpp")
+
+    if any(f.endswith((".html", ".css")) for f in entry_names):
+        tech.append("html/css")
+
+    for src_name in ("src", "lib", "app", "source"):
+        if (path / src_name).is_dir():
+            source_dirs.append(src_name)
+
+    git_dir = path / ".git"
+    if git_dir.is_dir():
+        try:
+            branch_result = _subprocess.run(
+                ["git", "branch", "--show-current"],
+                cwd=str(path),
+                capture_output=True,
+                text=True,
+                timeout=5.0,
+                creationflags=int(getattr(_subprocess, "CREATE_NO_WINDOW", 0)),
+            )
+            if branch_result.returncode == 0:
+                git_info["branch"] = branch_result.stdout.strip()
+
+            status_result = _subprocess.run(
+                ["git", "status", "--porcelain"],
+                cwd=str(path),
+                capture_output=True,
+                text=True,
+                timeout=5.0,
+                creationflags=int(getattr(_subprocess, "CREATE_NO_WINDOW", 0)),
+            )
+            if status_result.returncode == 0:
+                lines = [l for l in status_result.stdout.strip().splitlines() if l.strip()]
+                git_info["status"] = "dirty" if lines else "clean"
+                git_info["changed_files"] = len(lines)
+            else:
+                git_info["status"] = "unknown"
+        except (_subprocess.TimeoutExpired, OSError, _subprocess.SubprocessError):
+            git_info["status"] = "unknown"
+        git_info["is_repo"] = True
+    else:
+        git_info["is_repo"] = False
+        git_info["status"] = "not_a_repo"
+
+    return {
+        "tech": list(set(tech)),
+        "package_manager": package_manager,
+        "source_dirs": source_dirs,
+        "build_commands": build_commands,
+        "test_commands": test_commands,
+        "git_info": git_info,
+    }
+
+
+def _check_symlink_escape(path: Path) -> List[str]:
+    """Check if path or any parent is a symlink/junction that escapes."""
+    warnings = []
+    try:
+        current = path
+        while current != current.parent:
+            if current.is_symlink():
+                try:
+                    target = current.resolve(strict=False)
+                    try:
+                        target.relative_to(current.parent)
+                    except ValueError:
+                        warnings.append(f"Symlink escape detected: {current} -> {target}")
+                except Exception:
+                    warnings.append(f"Unable to resolve symlink: {current}")
+            current = current.parent
+    except Exception:
+        pass
+    return warnings
+
+
+def create_local_project(
+    name: str,
+    absolute_path: str,
+    detected_tech: Optional[List[str]] = None,
+    package_manager: Optional[str] = "",
+    git_repository: bool = False,
+    git_branch: Optional[str] = "",
+    git_status: Optional[str] = "unknown",
+    source_directories: Optional[List[str]] = None,
+    build_commands: Optional[List[str]] = None,
+    test_commands: Optional[List[str]] = None,
+) -> dict:
+    """Register a new local project."""
+    if detected_tech is None:
+        detected_tech = []
+    if source_directories is None:
+        source_directories = []
+    if build_commands is None:
+        build_commands = []
+    if test_commands is None:
+        test_commands = []
+
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO local_projects
+            (name, absolute_path, detected_tech, package_manager,
+             git_repository, git_branch, git_status,
+             source_directories, build_commands, test_commands,
+             created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+            """,
+            (
+                name,
+                absolute_path,
+                json.dumps(detected_tech),
+                package_manager,
+                1 if git_repository else 0,
+                git_branch or "",
+                git_status or "unknown",
+                json.dumps(source_directories),
+                json.dumps(build_commands),
+                json.dumps(test_commands),
+            ),
+        )
+        project_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM local_projects WHERE id = ?", (project_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def get_local_project(project_id: int) -> Optional[dict]:
+    """Get a local project by ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM local_projects WHERE id = ?", (project_id,)
+    ).fetchone()
+    if row:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "detected_tech", [])
+        _parse_json_field(result, "source_directories", [])
+        _parse_json_field(result, "build_commands", [])
+        _parse_json_field(result, "test_commands", [])
+        return result
+    return None
+
+
+def list_local_projects(
+    status: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> List[dict]:
+    """List local projects with optional filtering."""
+    conditions = []
+    params: List[Any] = []
+    if status is not None:
+        conditions.append("status = ?")
+        params.append(status)
+    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    params.extend([limit, offset])
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT * FROM local_projects
+        WHERE {where_clause}
+        ORDER BY updated_at DESC
+        LIMIT ? OFFSET ?
+        """,
+        params,
+    ).fetchall()
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "detected_tech", [])
+        _parse_json_field(result, "source_directories", [])
+        _parse_json_field(result, "build_commands", [])
+        _parse_json_field(result, "test_commands", [])
+        results.append(result)
+    return results
+
+
+def update_local_project(
+    project_id: int,
+    name: Optional[str] = None,
+    detected_tech: Optional[List[str]] = None,
+    package_manager: Optional[str] = None,
+    git_repository: Optional[bool] = None,
+    git_branch: Optional[str] = None,
+    git_status: Optional[str] = None,
+    source_directories: Optional[List[str]] = None,
+    build_commands: Optional[List[str]] = None,
+    test_commands: Optional[List[str]] = None,
+    last_opened_timestamp: Optional[str] = None,
+    indexing_status: Optional[str] = None,
+    project_health: Optional[str] = None,
+    status: Optional[str] = None,
+) -> Optional[dict]:
+    """Update a local project."""
+    updates = []
+    params: List[Any] = []
+    if name is not None:
+        updates.append("name = ?")
+        params.append(name)
+    if detected_tech is not None:
+        updates.append("detected_tech = ?")
+        params.append(json.dumps(detected_tech))
+    if package_manager is not None:
+        updates.append("package_manager = ?")
+        params.append(package_manager)
+    if git_repository is not None:
+        updates.append("git_repository = ?")
+        params.append(1 if git_repository else 0)
+    if git_branch is not None:
+        updates.append("git_branch = ?")
+        params.append(git_branch)
+    if git_status is not None:
+        updates.append("git_status = ?")
+        params.append(git_status)
+    if source_directories is not None:
+        updates.append("source_directories = ?")
+        params.append(json.dumps(source_directories))
+    if build_commands is not None:
+        updates.append("build_commands = ?")
+        params.append(json.dumps(build_commands))
+    if test_commands is not None:
+        updates.append("test_commands = ?")
+        params.append(json.dumps(test_commands))
+    if last_opened_timestamp is not None:
+        updates.append("last_opened_timestamp = ?")
+        params.append(last_opened_timestamp)
+    if indexing_status is not None:
+        updates.append("indexing_status = ?")
+        params.append(indexing_status)
+    if project_health is not None:
+        updates.append("project_health = ?")
+        params.append(project_health)
+    if status is not None:
+        updates.append("status = ?")
+        params.append(status)
+    if not updates:
+        return get_local_project(project_id)
+    updates.append("updated_at = datetime('now')")
+    params.append(project_id)
+
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE local_projects SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_local_project(project_id)
+
+
+def delete_local_project(project_id: int) -> bool:
+    """Unregister a local project (does NOT delete the actual folder)."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id FROM local_projects WHERE id = ?", (project_id,)
+    ).fetchone()
+    if not row:
+        return False
+    with transaction() as conn:
+        conn.execute("DELETE FROM local_projects WHERE id = ?", (project_id,))
+    return True
+
+
+def verify_local_project(project_id: int) -> dict:
+    """Verify that a registered project's directory still exists."""
+    project = get_local_project(project_id)
+    if project is None:
+        return {"exists": False, "error": "Project not found"}
+
+    path = Path(project["absolute_path"])
+    exists = path.exists()
+    is_dir = path.is_dir() if exists else False
+
+    status = "active"
+    if not exists:
+        status = "unavailable"
+    elif not is_dir:
+        status = "unavailable"
+
+    update_local_project(project_id, status=status)
+
+    return {
+        "exists": exists,
+        "is_directory": is_dir,
+        "path": str(path),
+        "status": status,
+    }

@@ -12,6 +12,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
+  Folder,
   FolderKanban,
   FileText,
   Plus,
@@ -37,6 +38,7 @@ import {
 import type { Project } from "@/types";
 import { useProjects } from "@/hooks/use-projects";
 import { useSidebar } from "@/hooks/use-sidebar";
+import { FolderPicker } from "@/components/projects/FolderPicker";
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -71,6 +73,15 @@ export default function ProjectsPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+
+  // Folder picker dialog state
+  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
+
+  // Handle new project created from folder picker
+  const handleProjectCreated = (project: any) => {
+    setDialogOpen(false);
+    setFolderPickerOpen(false);
+  };
 
   // Files dialog state
   const [filesProject, setFilesProject] = useState<Project | null>(null);
@@ -254,6 +265,12 @@ export default function ProjectsPage() {
           title="Project Management"
           subtitle="Organize your work into independent AI workspaces with files, memories, and project-specific settings."
         />
+        <div className="flex gap-2 mb-6">
+          <Button variant="secondary" size="sm" onClick={() => setFolderPickerOpen(true)}>
+            <Folder className="w-3 h-3" />
+            Select Local Folder
+          </Button>
+        </div>
 
         <div className="grid gap-4 sm:grid-cols-4 mb-6">
           <SectionCard title="Projects" accent="purple" padded={false} className="p-5">
@@ -458,6 +475,13 @@ export default function ProjectsPage() {
             </Button>
           </div>
         </Dialog>
+
+        {/* Folder Picker Dialog */}
+        <FolderPicker
+          open={folderPickerOpen}
+          onOpenChange={setFolderPickerOpen}
+          onProjectCreated={handleProjectCreated}
+        />
 
         {/* Project Files Dialog */}
         {filesProject && (
