@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MessagesSquare, X } from "lucide-react";
+import { MessagesSquare, Terminal as TerminalIcon, X } from "lucide-react";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import {
@@ -16,6 +16,7 @@ import { useConversations } from "@/hooks/use-conversations";
 import { useSidebar } from "@/hooks/use-sidebar";
 import { getRuntimeStatus, getModels, RuntimeStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { TerminalPanel } from "@/components/terminal/TerminalPanel";
 
 function readConversationIdFromUrl(): number | null {
   if (typeof window === "undefined") return null;
@@ -64,6 +65,7 @@ export default function ChatPage() {
   >(null);
   const [creatingConversation, setCreatingConversation] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [terminalOpen, setTerminalOpen] = useState(false);
   // Below the `lg` breakpoint the conversation list lives in a slide-over
   // drawer toggled from a compact toolbar.
   const [conversationsOpen, setConversationsOpen] = useState(false);
@@ -305,18 +307,20 @@ export default function ChatPage() {
               </label>
             </div>
 
-            <MessageArea
-              messages={messages}
-              isTyping={isTyping || creatingConversation}
-              isLoading={isLoadingMessages}
-              streamError={streamError ?? createError}
-              onStop={stop}
-              onCopy={handleCopy}
-              onDismissError={() => {
-                clearError();
-                setCreateError(null);
-              }}
-            />
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <MessageArea
+                messages={messages}
+                isTyping={isTyping || creatingConversation}
+                isLoading={isLoadingMessages}
+                streamError={streamError ?? createError}
+                onStop={stop}
+                onCopy={handleCopy}
+                onDismissError={() => {
+                  clearError();
+                  setCreateError(null);
+                }}
+              />
+            </div>
             <MessageComposer
               onSend={handleSend}
               isDisabled={
@@ -326,6 +330,25 @@ export default function ChatPage() {
                 creatingConversation
               }
             />
+            {/* Integrated terminal panel (collapsible) */}
+            <div className="shrink-0 border-t border-border bg-graphite/60">
+              <button
+                type="button"
+                onClick={() => setTerminalOpen((o) => !o)}
+                aria-label={terminalOpen ? "Hide terminal" : "Show terminal"}
+                className="flex w-full items-center gap-2 border-t border-border/50 bg-graphite/40 px-3 py-2 text-[10px] font-medium text-text-secondary hover:bg-graphite/60"
+              >
+                <span className={cn("h-3 w-3 shrink-0", terminalOpen ? "rotate-180" : "")}>
+                  <TerminalIcon className="h-3 w-3" />
+                </span>
+                {terminalOpen ? "Hide terminal" : "Show terminal"}
+              </button>
+              {terminalOpen && (
+                <div className="border-t border-border/50 bg-black-deep p-2">
+                  <TerminalPanel title="Terminal" height="h-56" collapsible={false} />
+                </div>
+              )}
+            </div>
           </main>
 
           {/* Conversation drawer (below lg) */}

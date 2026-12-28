@@ -19,6 +19,7 @@ import {
   PlugZap,
   Radar,
   Settings as SettingsIcon,
+  Terminal as TerminalIcon,
   User,
   X,
 } from "lucide-react";
@@ -52,6 +53,12 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
   },
   { id: "memory", label: "Memory", icon: "MemoryStick", href: "/memory" },
   {
+    id: "terminal",
+    label: "Terminal",
+    icon: "Terminal",
+    href: "/terminal",
+  },
+  {
     id: "activity",
     label: "Activity Logs",
     icon: "Activity",
@@ -79,6 +86,7 @@ const ICON_MAP: Record<string, React.ElementType> = {
   MessageCircle,
   BarChart3,
   MemoryStick,
+  Terminal: TerminalIcon,
 };
 
 /**
