@@ -226,6 +226,16 @@ export interface VizOverview {
     execution_engine: boolean;
   };
   streaming_messages: number;
+  model_usage: {
+    models: Array<{
+      model: string;
+      messages: number;
+      assistant_messages: number;
+      errors: number;
+    }>;
+    tokens_recorded: boolean;
+    token_note: string;
+  };
   runtime: VizRuntime;
   git: VizGitSummary;
   settings: {
