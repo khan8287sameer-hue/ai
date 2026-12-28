@@ -23,6 +23,13 @@ class Settings(BaseSettings):
     OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
     DEFAULT_MODEL: str = "qwen3.5:4b"
 
+    # Git workspace. Managed clones are created under GIT_REPOS_ROOT and
+    # local-only Git data (credential store, empty hooks folder) lives under
+    # GIT_DATA_DIR. Both are relative to the backend working directory and
+    # are ignored by Git (workspace/*).
+    GIT_REPOS_ROOT: str = "workspace/repos"
+    GIT_DATA_DIR: str = "workspace/git"
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",

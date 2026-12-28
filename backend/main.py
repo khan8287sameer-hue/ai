@@ -12,12 +12,15 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.activity import router as activity_router
 from app.api.agents import router as agents_router
 from app.api.backup import router as backup_router
 from app.api.chat import router as chat_router
 from app.api.conversations import router as conversations_router
 from app.api.files import router as files_router
+from app.api.git import router as git_router
 from app.api.health import router as health_router
+from app.api.knowledge import router as knowledge_router
 from app.api.memory import router as memory_router
 from app.api.model_management import router as model_management_router
 from app.api.models import router as models_router
@@ -29,6 +32,7 @@ from app.api.settings import router as settings_router
 from app.api.tools import router as tools_router
 from app.core.config import settings
 from app.db.migrations import initialize_database
+from app.services.git_service import GitError
 
 app = FastAPI(
     title="elevyn.log",
@@ -53,7 +57,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Accept"],
 )
 
@@ -96,6 +100,15 @@ app.include_router(search_router, prefix="/api")
 # Skills management
 app.include_router(skills_router, prefix="/api")
 
+# Knowledge base
+app.include_router(knowledge_router, prefix="/api")
+
+# Activity feed (aggregated from persisted records)
+app.include_router(activity_router, prefix="/api")
+
+# Git workspace (repositories, branches, commits, GitHub sync)
+app.include_router(git_router, prefix="/api")
+
 # Backup and recovery
 app.include_router(backup_router, prefix="/api")
 
@@ -107,6 +120,15 @@ async def root():
         "version": settings.APP_VERSION,
         "status": "ok",
     }
+
+
+@app.exception_handler(GitError)
+async def git_error_handler(request: Request, exc: GitError):
+    """Return Git failures as structured, user-facing error messages."""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": {"detail": exc.message, "type": "git_error"}},
+    )
 
 
 @app.exception_handler(Exception)

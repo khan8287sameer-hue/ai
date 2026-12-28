@@ -55,6 +55,26 @@ async def create_tool(tool: ToolCreate):
     )
 
 
+# NOTE: static path "/tools/executions" must be declared before the
+# parameterised "/tools/{tool_id}" route (otherwise "executions" is parsed as
+# an integer tool_id and returns 422).
+
+@router.get(
+    "/tools/executions",
+    response_model=List[ToolExecutionResponse],
+    summary="List all tool executions",
+    description="List all tool execution history.",
+)
+async def list_all_tool_executions(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """List all tool execution history."""
+    return repositories.list_tool_executions(
+        limit=limit, offset=offset
+    )
+
+
 @router.get(
     "/tools/{tool_id}",
     response_model=ToolResponse,
@@ -209,20 +229,4 @@ async def list_tool_executions(
         )
     return repositories.list_tool_executions(
         tool_id=tool_id, limit=limit, offset=offset
-    )
-
-
-@router.get(
-    "/tools/executions",
-    response_model=List[ToolExecutionResponse],
-    summary="List all tool executions",
-    description="List all tool execution history.",
-)
-async def list_all_tool_executions(
-    limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
-):
-    """List all tool execution history."""
-    return repositories.list_tool_executions(
-        limit=limit, offset=offset
     )

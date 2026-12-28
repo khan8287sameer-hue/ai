@@ -51,6 +51,7 @@ async def reset_settings():
         "repeat_penalty": "1.1",
         "streaming_enabled": "true",
         "memory_retrieval_enabled": "true",
+        "thinking_enabled": "false",
     }
     for key, value in defaults.items():
         repositories.set_setting(key, value)

@@ -111,6 +111,7 @@ class OllamaService:
                         parameter_size=details.get("parameter_size"),
                         quantization=details.get("quantization_level"),
                         context_length=details.get("context_length"),
+                        capabilities=list(item.get("capabilities") or []),
                         installed=True,
                     )
                 )
@@ -200,12 +201,21 @@ class OllamaService:
         max_tokens: int = 2048,
         stream: bool = True,
         request_id: Optional[str] = None,
+        think: Optional[bool] = None,
     ) -> AsyncIterator[Dict[str, Any]]:
         """Send a chat request to Ollama.
 
         Yields chunks of the response. When stream=True, yields tokens
         as they arrive (Server-Sent Events compatible). When stream=False,
         yields the complete response as a single chunk.
+
+        For thinking-capable models (e.g. qwen3.5) Ollama thinks by default
+        and streams reasoning tokens under ``message.thinking`` instead of
+        ``message.content``. That made chat appear frozen for minutes and
+        could consume the whole output budget with no visible answer, so
+        thinking is explicitly disabled unless the caller opts in via
+        ``think=True``. Models without the ``thinking`` capability are sent
+        without a ``think`` field at all (older Ollama rejects it).
 
         Raises:
             OllamaConnectionError: If Ollama is unreachable.
@@ -221,6 +231,10 @@ class OllamaService:
                     f"Model '{model}' is not installed. "
                     f"Available: {', '.join(model_names) or 'none'}"
                 )
+            supports_thinking = any(
+                m.name == model and "thinking" in (m.capabilities or [])
+                for m in models_response.models
+            )
         except OllamaModelNotFoundError:
             raise
         except OllamaConnectionError:
@@ -236,6 +250,8 @@ class OllamaService:
                 "num_predict": max_tokens,
             },
         }
+        if supports_thinking:
+            payload["think"] = bool(think)
 
         try:
             client = await self._get_client()

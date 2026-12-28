@@ -77,6 +77,20 @@ async def global_search(
     except Exception:
         pass
 
+    # Search knowledge documents
+    try:
+        knowledge_rows = repositories.search_knowledge_documents(q, limit=limit)
+        for row in knowledge_rows:
+            results.append(SearchResult(
+                type="knowledge",
+                id=row["id"],
+                title=row.get("title"),
+                content=row.get("content"),
+                created_at=row.get("updated_at"),
+            ))
+    except Exception:
+        pass
+
     # Sort by relevance (simple: keep insertion order, cap total)
     return {"results": results[:limit], "total": len(results)}
 

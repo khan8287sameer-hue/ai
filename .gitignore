@@ -66,6 +66,7 @@ Thumbs.db
 # ---------------------------------------------------------------------------
 data/
 workspace/*
+backend/workspace/
 logs/
 *.db
 *.sqlite

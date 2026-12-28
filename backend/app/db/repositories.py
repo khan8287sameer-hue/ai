@@ -31,6 +31,33 @@ def _row_to_dict(row: Optional[sqlite3.Row]) -> Optional[dict]:
     return {key: row[key] for key in row.keys()}
 
 
+def _parse_json_field(result: dict, field: str, default: Any) -> dict:
+    """Decode a JSON-encoded TEXT column in place, tolerating NULL/bad data."""
+    raw = result.get(field)
+    if isinstance(raw, str):
+        try:
+            result[field] = json.loads(raw)
+            return result
+        except (TypeError, ValueError):
+            pass
+    if raw is None or not isinstance(raw, (dict, list)):
+        result[field] = default
+    return result
+
+
+def _fts_query(query: str) -> str:
+    """Build a safe FTS5 MATCH expression from arbitrary user input.
+
+    Each whitespace-separated term is wrapped as an FTS5 phrase so operators
+    such as ``-``, ``:``, ``*`` or ``OR`` in user text are matched literally
+    instead of raising ``sqlite3.OperationalError``.
+    """
+    terms = [t for t in query.strip().split() if t.replace('"', "")]
+    if not terms:
+        return ""
+    return " ".join('"' + t.replace('"', '""') + '"' for t in terms)
+
+
 # ---------------------------------------------------------------------------
 # Application Settings
 # ---------------------------------------------------------------------------
@@ -95,7 +122,9 @@ def create_project(
         row = conn.execute(
             "SELECT * FROM projects WHERE id = ?", (project_id,)
         ).fetchone()
-        return _row_to_dict(row)
+        result = _row_to_dict(row)
+        _parse_json_field(result, "generation_settings", {})
+        return result
 
 
 def get_project(project_id: int) -> Optional[dict]:
@@ -361,6 +390,27 @@ def increment_message_count(conversation_id: int) -> None:
         )
 
 
+def refresh_message_count(conversation_id: int) -> None:
+    """Recompute message_count from the messages table and bump updated_at.
+
+    The count is derived from persisted rows (user + assistant messages,
+    including stopped/errored assistant placeholders) so it stays accurate
+    after stream errors, stops, and retries.
+    """
+    with transaction() as conn:
+        conn.execute(
+            """
+            UPDATE conversations
+            SET message_count = (
+                    SELECT COUNT(*) FROM messages WHERE conversation_id = ?
+                ),
+                updated_at = datetime('now')
+            WHERE id = ?
+            """,
+            (conversation_id, conversation_id),
+        )
+
+
 # ---------------------------------------------------------------------------
 # Messages
 # ---------------------------------------------------------------------------
@@ -427,7 +477,7 @@ def list_messages(
         """
         SELECT * FROM messages
         WHERE conversation_id = ?
-        ORDER BY created_at ASC
+        ORDER BY created_at ASC, id ASC
         LIMIT ? OFFSET ?
         """,
         (conversation_id, limit, offset),
@@ -496,6 +546,46 @@ def mark_message_error(message_id: int) -> None:
             "UPDATE messages SET status = 'error', updated_at = datetime('now') WHERE id = ?",
             (message_id,),
         )
+
+
+def recover_stale_streams() -> dict:
+    """Repair assistant messages left in 'streaming' by a previous process.
+
+    Called on backend startup, when no generation can still be active. Empty
+    placeholders (no tokens were ever shown) are removed; partial replies are
+    marked 'stopped' so they are never presented as finished answers. The
+    message_count of every affected conversation is recomputed.
+    """
+    with transaction() as conn:
+        rows = conn.execute(
+            "SELECT id, conversation_id, content FROM messages WHERE status = 'streaming'"
+        ).fetchall()
+        removed = 0
+        stopped = 0
+        conversation_ids = set()
+        for row in rows:
+            conversation_ids.add(row["conversation_id"])
+            if (row["content"] or "").strip():
+                conn.execute(
+                    "UPDATE messages SET status = 'stopped', updated_at = datetime('now') WHERE id = ?",
+                    (row["id"],),
+                )
+                stopped += 1
+            else:
+                conn.execute("DELETE FROM messages WHERE id = ?", (row["id"],))
+                removed += 1
+        for conversation_id in conversation_ids:
+            conn.execute(
+                """
+                UPDATE conversations
+                SET message_count = (
+                        SELECT COUNT(*) FROM messages WHERE conversation_id = ?
+                    )
+                WHERE id = ?
+                """,
+                (conversation_id, conversation_id),
+            )
+    return {"stopped": stopped, "removed": removed}
 
 
 # ---------------------------------------------------------------------------
@@ -610,31 +700,24 @@ def list_memory_entries(
     limit: int = 50,
     offset: int = 0,
 ) -> List[dict]:
-    """List memory entries with optional filtering."""
-    conditions = []
+    """List memory entries with optional filtering.
+
+    Without a project filter only global (project_id IS NULL) entries are
+    returned. With a project filter, global entries plus entries scoped to
+    that project are returned.
+    """
+    conditions: List[str] = []
     params: List[Any] = []
     if project_id is not None:
-        conditions.append("project_id = ?")
+        conditions.append("(project_id IS NULL OR project_id = ?)")
         params.append(project_id)
-    if category is not None:
-        conditions.append("category = ?")
-        params.append(category)
-    conditions.append("project_id IS NULL OR project_id = ?")
-    # Actually we want: either global (NULL) or specific project
-    # Simplify: if project_id given, return both global and project-specific
-    # But the spec says project memory is only for that project
-    # Let's do: if project_id given, return entries where project_id IS NULL OR project_id = ?
-    # Actually re-reading: "Project memory - Available only inside its associated project"
-    # So for a project view, we want global + project-specific
-    # For global view, we want only NULL project_id
-    if project_id is not None:
-        conditions = ["(project_id IS NULL OR project_id = ?)"]
-        params = [project_id]
+    else:
+        conditions.append("project_id IS NULL")
     if category is not None:
         conditions.append("category = ?")
         params.append(category)
 
-    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    where_clause = " AND ".join(conditions)
     params.extend([limit, offset])
 
     conn = get_connection()
@@ -717,6 +800,9 @@ def clear_memory_entries(project_id: Optional[int] = None) -> int:
 
 def search_conversations(query: str, limit: int = 20) -> List[dict]:
     """Search conversation titles using FTS5."""
+    match = _fts_query(query)
+    if not match:
+        return []
     conn = get_connection()
     rows = conn.execute(
         """
@@ -726,13 +812,16 @@ def search_conversations(query: str, limit: int = 20) -> List[dict]:
         ORDER BY c.updated_at DESC
         LIMIT ?
         """,
-        (query, limit),
+        (match, limit),
     ).fetchall()
     return [_row_to_dict(r) for r in rows]
 
 
 def search_messages(query: str, limit: int = 20) -> List[dict]:
     """Search message content using FTS5."""
+    match = _fts_query(query)
+    if not match:
+        return []
     conn = get_connection()
     rows = conn.execute(
         """
@@ -742,13 +831,21 @@ def search_messages(query: str, limit: int = 20) -> List[dict]:
         ORDER BY m.created_at DESC
         LIMIT ?
         """,
-        (query, limit),
+        (match, limit),
     ).fetchall()
-    return [_row_to_dict(r) for r in rows]
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "generation_metadata", {})
+        results.append(result)
+    return results
 
 
 def search_projects(query: str, limit: int = 20) -> List[dict]:
     """Search project names and descriptions using FTS5."""
+    match = _fts_query(query)
+    if not match:
+        return []
     conn = get_connection()
     rows = conn.execute(
         """
@@ -758,13 +855,21 @@ def search_projects(query: str, limit: int = 20) -> List[dict]:
         ORDER BY p.updated_at DESC
         LIMIT ?
         """,
-        (query, limit),
+        (match, limit),
     ).fetchall()
-    return [_row_to_dict(r) for r in rows]
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "generation_settings", {})
+        results.append(result)
+    return results
 
 
 def search_memory(query: str, limit: int = 20) -> List[dict]:
     """Search memory content using FTS5."""
+    match = _fts_query(query)
+    if not match:
+        return []
     conn = get_connection()
     rows = conn.execute(
         """
@@ -774,7 +879,7 @@ def search_memory(query: str, limit: int = 20) -> List[dict]:
         ORDER BY m.importance DESC, m.created_at DESC
         LIMIT ?
         """,
-        (query, limit),
+        (match, limit),
     ).fetchall()
     return [_row_to_dict(r) for r in rows]
 
@@ -841,6 +946,7 @@ def list_backups(backup_dir: str = "workspace/backups") -> List[dict]:
             "filename": f.name,
             "path": str(f),
             "size_bytes": f.stat().st_size,
+            "checksum": _file_checksum(str(f)),
             "created_at": datetime.fromtimestamp(f.stat().st_mtime, tz=timezone.utc).isoformat(),
         })
     return backups
@@ -918,8 +1024,8 @@ def create_tool(
     max_output_size: int = 1048576,
 ) -> dict:
     """Create a new tool definition."""
-    if allowed_tools is None:
-        allowed_tools = []
+    if allowed_paths is None:
+        allowed_paths = []
     if allowed_args is None:
         allowed_args = []
     with transaction() as conn:
@@ -947,7 +1053,10 @@ def create_tool(
         row = conn.execute(
             "SELECT * FROM tools WHERE id = ?", (tool_id,)
         ).fetchone()
-        return _row_to_dict(row)
+        result = _row_to_dict(row)
+        _parse_json_field(result, "allowed_paths", [])
+        _parse_json_field(result, "allowed_args", [])
+        return result
 
 
 def get_tool(tool_id: int) -> Optional[dict]:
@@ -1188,7 +1297,9 @@ def create_agent(
         row = conn.execute(
             "SELECT * FROM agents WHERE id = ?", (agent_id,)
         ).fetchone()
-        return _row_to_dict(row)
+        result = _row_to_dict(row)
+        _parse_json_field(result, "allowed_tools", [])
+        return result
 
 
 def get_agent(agent_id: int) -> Optional[dict]:
@@ -1381,9 +1492,6 @@ def list_agent_activity(
     return results
 
 
-    return results
-
-
 # ---------------------------------------------------------------------------
 # Skills
 # ---------------------------------------------------------------------------
@@ -1475,6 +1583,163 @@ def delete_skill(skill_id: int) -> bool:
 
     with transaction() as conn:
         conn.execute("DELETE FROM skills WHERE id = ?", (skill_id,))
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Knowledge Base
+# ---------------------------------------------------------------------------
+
+def _knowledge_row(row: Optional[sqlite3.Row]) -> Optional[dict]:
+    """Convert a knowledge_documents row, decoding the tags JSON column."""
+    if row is None:
+        return None
+    result = _row_to_dict(row)
+    _parse_json_field(result, "tags", [])
+    return result
+
+
+def create_knowledge_document(
+    title: str,
+    content: str,
+    category: str = "general",
+    tags: Optional[List[str]] = None,
+    source: str = "manual",
+) -> dict:
+    """Create a new knowledge base document."""
+    if tags is None:
+        tags = []
+    clean_tags = [str(t).strip() for t in tags if str(t).strip()]
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO knowledge_documents
+            (title, content, category, tags, source, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+            """,
+            (title, content, category, json.dumps(clean_tags), source),
+        )
+        doc_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM knowledge_documents WHERE id = ?", (doc_id,)
+        ).fetchone()
+        return _knowledge_row(row)
+
+
+def get_knowledge_document(doc_id: int) -> Optional[dict]:
+    """Get a knowledge document by ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM knowledge_documents WHERE id = ?", (doc_id,)
+    ).fetchone()
+    return _knowledge_row(row)
+
+
+def list_knowledge_documents(
+    category: Optional[str] = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> List[dict]:
+    """List knowledge documents, most recently updated first."""
+    conditions = []
+    params: List[Any] = []
+    if category is not None:
+        conditions.append("category = ?")
+        params.append(category)
+    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    params.extend([limit, offset])
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT * FROM knowledge_documents
+        WHERE {where_clause}
+        ORDER BY updated_at DESC, id DESC
+        LIMIT ? OFFSET ?
+        """,
+        params,
+    ).fetchall()
+    return [_knowledge_row(r) for r in rows]
+
+
+def search_knowledge_documents(
+    query: str,
+    category: Optional[str] = None,
+    limit: int = 50,
+) -> List[dict]:
+    """Full-text search knowledge documents (title + content)."""
+    match = _fts_query(query)
+    if not match:
+        return []
+    params: List[Any] = [match]
+    category_clause = ""
+    if category is not None:
+        category_clause = "AND k.category = ?"
+        params.append(category)
+    params.append(limit)
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT k.* FROM knowledge_documents k
+        INNER JOIN knowledge_fts fts ON k.id = fts.rowid
+        WHERE knowledge_fts MATCH ?
+        {category_clause}
+        ORDER BY k.updated_at DESC, k.id DESC
+        LIMIT ?
+        """,
+        params,
+    ).fetchall()
+    return [_knowledge_row(r) for r in rows]
+
+
+def update_knowledge_document(
+    doc_id: int,
+    title: Optional[str] = None,
+    content: Optional[str] = None,
+    category: Optional[str] = None,
+    tags: Optional[List[str]] = None,
+    source: Optional[str] = None,
+) -> Optional[dict]:
+    """Update a knowledge document. Only provided fields are changed."""
+    updates = []
+    params: List[Any] = []
+    if title is not None:
+        updates.append("title = ?")
+        params.append(title)
+    if content is not None:
+        updates.append("content = ?")
+        params.append(content)
+    if category is not None:
+        updates.append("category = ?")
+        params.append(category)
+    if tags is not None:
+        clean_tags = [str(t).strip() for t in tags if str(t).strip()]
+        updates.append("tags = ?")
+        params.append(json.dumps(clean_tags))
+    if source is not None:
+        updates.append("source = ?")
+        params.append(source)
+    if not updates:
+        return get_knowledge_document(doc_id)
+    updates.append("updated_at = datetime('now')")
+    params.append(doc_id)
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE knowledge_documents SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_knowledge_document(doc_id)
+
+
+def delete_knowledge_document(doc_id: int) -> bool:
+    """Delete a knowledge document."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id FROM knowledge_documents WHERE id = ?", (doc_id,)
+    ).fetchone()
+    if not row:
+        return False
+    with transaction() as conn:
+        conn.execute("DELETE FROM knowledge_documents WHERE id = ?", (doc_id,))
     return True
 
 
@@ -1482,97 +1747,3 @@ def close_connection() -> None:
     """Close thread-local connection."""
     from app.db.session import close_connection as _cc
     _cc()
-
-
-# ---------------------------------------------------------------------------
-# Skills
-# ---------------------------------------------------------------------------
-
-def create_skill(
-    name: str,
-    description: str = "",
-    instructions: str = "",
-    is_enabled: bool = True,
-) -> dict:
-    """Create a new skill."""
-    with transaction() as conn:
-        cur = conn.execute(
-            """
-            INSERT INTO skills
-            (name, description, instructions, is_enabled, created_at, updated_at)
-            VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
-            """,
-            (name, description, instructions, 1 if is_enabled else 0),
-        )
-        skill_id = cur.lastrowid
-        row = conn.execute(
-            "SELECT * FROM skills WHERE id = ?", (skill_id,)
-        ).fetchone()
-        return _row_to_dict(row)
-
-
-def get_skill(skill_id: int) -> Optional[dict]:
-    """Get a skill by ID."""
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT * FROM skills WHERE id = ?", (skill_id,)
-    ).fetchone()
-    return _row_to_dict(row) if row else None
-
-
-def list_skills() -> List[dict]:
-    """List all skills ordered by created_at DESC."""
-    conn = get_connection()
-    rows = conn.execute(
-        "SELECT * FROM skills ORDER BY created_at DESC"
-    ).fetchall()
-    return [_row_to_dict(r) for r in rows]
-
-
-def update_skill(
-    skill_id: int,
-    name: Optional[str] = None,
-    description: Optional[str] = None,
-    instructions: Optional[str] = None,
-    is_enabled: Optional[bool] = None,
-) -> Optional[dict]:
-    """Update a skill."""
-    updates = []
-    params: List[Any] = []
-    if name is not None:
-        updates.append("name = ?")
-        params.append(name)
-    if description is not None:
-        updates.append("description = ?")
-        params.append(description)
-    if instructions is not None:
-        updates.append("instructions = ?")
-        params.append(instructions)
-    if is_enabled is not None:
-        updates.append("is_enabled = ?")
-        params.append(1 if is_enabled else 0)
-    if not updates:
-        return get_skill(skill_id)
-    updates.append("updated_at = datetime('now')")
-    params.append(skill_id)
-
-    with transaction() as conn:
-        conn.execute(
-            f"UPDATE skills SET {', '.join(updates)} WHERE id = ?",
-            params,
-        )
-    return get_skill(skill_id)
-
-
-def delete_skill(skill_id: int) -> bool:
-    """Delete a skill."""
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT id FROM skills WHERE id = ?", (skill_id,)
-    ).fetchone()
-    if not row:
-        return False
-
-    with transaction() as conn:
-        conn.execute("DELETE FROM skills WHERE id = ?", (skill_id,))
-    return True

@@ -25,6 +25,10 @@ class ModelInfo(BaseModel):
     context_length: Optional[int] = Field(
         None, description="Context length in tokens"
     )
+    capabilities: List[str] = Field(
+        default_factory=list,
+        description="Model capabilities reported by Ollama (e.g. 'completion', 'thinking')",
+    )
     installed: bool = Field(
         True, description="Whether the model is installed locally"
     )
@@ -82,7 +86,7 @@ class ChatRequest(BaseModel):
         ..., description="Model name to use for generation"
     )
     messages: List[ChatMessage] = Field(
-        ..., description="Conversation history"
+        ..., min_length=1, description="Conversation history"
     )
     temperature: Optional[float] = Field(
         0.7, ge=0.0, le=2.0, description="Sampling temperature"

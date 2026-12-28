@@ -46,7 +46,9 @@ class ConversationListResponse(BaseModel):
 
 class MessageBase(BaseModel):
     role: str = Field(..., pattern="^(user|assistant|system)$")
-    content: str = Field(..., min_length=1)
+    # Empty content is valid for persisted assistant placeholders while a
+    # stream is starting, or if generation fails before producing output.
+    content: str = ""
     model: Optional[str] = None
     request_id: Optional[str] = None
     status: Optional[str] = Field("completed", pattern="^(completed|streaming|stopped|error)$")
@@ -55,6 +57,7 @@ class MessageBase(BaseModel):
 
 class MessageCreate(MessageBase):
     conversation_id: int
+    content: str = Field(..., min_length=1)
 
 
 class MessageResponse(MessageBase):
@@ -69,6 +72,15 @@ class MessageResponse(MessageBase):
 class MessageListResponse(BaseModel):
     messages: List[MessageResponse]
     total: int
+
+
+class SendMessageResponse(BaseModel):
+    """Response returned when a message exchange is staged for streaming."""
+
+    user_message: MessageResponse
+    assistant_message_id: int
+    request_id: str
+    stream_url: str
 
 
 # ---------------------------------------------------------------------------
@@ -320,7 +332,7 @@ class SkillBase(BaseModel):
 
 
 class SkillCreate(SkillBase):
-    pass
+    is_enabled: bool = True
 
 
 class SkillUpdate(BaseModel):
@@ -342,6 +354,63 @@ class SkillResponse(SkillBase):
 class SkillListResponse(BaseModel):
     skills: List[SkillResponse]
     total: int
+
+
+# ---------------------------------------------------------------------------
+# Knowledge Base models
+# ---------------------------------------------------------------------------
+
+class KnowledgeDocumentBase(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    content: str = Field(..., min_length=1)
+    category: Optional[str] = Field("general", max_length=50)
+    tags: Optional[List[str]] = Field(default_factory=list)
+    source: Optional[str] = Field("manual", max_length=100)
+
+
+class KnowledgeDocumentCreate(KnowledgeDocumentBase):
+    pass
+
+
+class KnowledgeDocumentUpdate(BaseModel):
+    title: Optional[str] = Field(None, min_length=1, max_length=200)
+    content: Optional[str] = Field(None, min_length=1)
+    category: Optional[str] = Field(None, max_length=50)
+    tags: Optional[List[str]] = None
+    source: Optional[str] = Field(None, max_length=100)
+
+
+class KnowledgeDocumentResponse(KnowledgeDocumentBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class KnowledgeListResponse(BaseModel):
+    documents: List[KnowledgeDocumentResponse]
+    total: int
+
+
+# ---------------------------------------------------------------------------
+# Activity feed models
+# ---------------------------------------------------------------------------
+
+class ActivityEvent(BaseModel):
+    id: str
+    type: str
+    title: str
+    description: str = ""
+    status: str = "info"
+    timestamp: str
+    entity_id: Optional[int] = None
+
+
+class ActivityListResponse(BaseModel):
+    events: List[ActivityEvent]
+    total: int
+    counts: Dict[str, int]
 
 
 # ---------------------------------------------------------------------------

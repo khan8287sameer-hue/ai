@@ -1,8 +1,9 @@
 """Conversation management API routes."""
 
+import asyncio
 import json
 import uuid
-from typing import List, Optional
+from typing import List, Optional, Set
 
 from fastapi import APIRouter, HTTPException, Query, status
 
@@ -17,6 +18,7 @@ from app.models.database import (
     MessageCreate,
     MessageListResponse,
     MessageResponse,
+    SendMessageResponse,
 )
 from app.services.ai.ollama_service import (
     OllamaService,
@@ -29,6 +31,11 @@ router = APIRouter()
 
 _service: OllamaService | None = None
 
+# Request IDs for which a stop was requested while the assistant message was
+# still streaming. Used to distinguish a user-initiated stop from an upstream
+# error so the persisted message status is recorded correctly.
+_stop_requests: Set[str] = set()
+
 
 def _get_service() -> OllamaService:
     global _service
@@ -39,6 +46,61 @@ def _get_service() -> OllamaService:
 
 def _get_default_model() -> str:
     return settings.DEFAULT_MODEL or "qwen3.5:4b"
+
+
+def _thinking_enabled() -> bool:
+    """Return whether reasoning-model thinking is enabled in settings.
+
+    Disabled by default: hidden thinking tokens are not shown in the UI and
+    can stall or exhaust the reply budget on CPU-only local runtimes.
+    """
+    try:
+        return (
+            repositories.get_all_settings().get("thinking_enabled", "false")
+            == "true"
+        )
+    except Exception:
+        return False
+
+
+def _with_memory_context(
+    conversation: dict,
+    messages: list[dict],
+    max_memories: int = 5,
+) -> list[dict]:
+    """Prepend locally stored memories to the Ollama prompt when enabled.
+
+    Retrieval is controlled by the ``memory_retrieval_enabled`` application
+    setting. Global memories plus project-scoped memories (when the
+    conversation belongs to a project) are included, ordered by importance.
+    """
+    try:
+        settings_dict = repositories.get_all_settings()
+        if settings_dict.get("memory_retrieval_enabled", "true") != "true":
+            return messages
+        memories = repositories.list_memory_entries(
+            project_id=conversation.get("project_id"),
+            limit=max_memories,
+        )
+    except Exception:
+        return messages
+
+    lines = [
+        f"- [{m.get('category', 'fact')}] {m.get('content', '')}"
+        for m in memories
+        if (m.get("content") or "").strip()
+    ]
+    if not lines:
+        return messages
+
+    system_message = {
+        "role": "system",
+        "content": (
+            "The user has saved the following local memories. Use them only "
+            "when relevant to the conversation:\n" + "\n".join(lines)
+        ),
+    }
+    return [system_message, *messages]
 
 
 # ---------------------------------------------------------------------------
@@ -187,7 +249,7 @@ async def list_messages(
 
 @router.post(
     "/conversations/{conversation_id}/messages",
-    response_model=MessageResponse,
+    response_model=SendMessageResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Send a message",
     description="Send a user message and start streaming the assistant response.",
@@ -262,6 +324,8 @@ async def send_message(conversation_id: int, chat_request: ChatRequest):
         },
     )
 
+    repositories.refresh_message_count(conversation_id)
+
     # Build message history for Ollama
     messages = [
         {"role": m.role, "content": m.content}
@@ -328,13 +392,24 @@ async def stream_message(conversation_id: int, chat_request: ChatRequest):
         },
     )
 
+    # Persist the accurate message count (user + assistant placeholder).
+    repositories.refresh_message_count(conversation_id)
+
     messages = [
         {"role": m.role, "content": m.content}
         for m in chat_request.messages
     ]
+    messages = _with_memory_context(conv, messages)
+    assistant_id = assistant_msg["id"]
 
     async def event_generator():
         accumulated = ""
+        completed = False
+        stopped_seen = False
+
+        def stopped_event() -> str:
+            return f"data: {json.dumps({'stopped': True, 'done': True, 'message_id': assistant_id})}\n\n"
+
         try:
             async for chunk in service.chat(
                 model=chat_request.model,
@@ -344,52 +419,91 @@ async def stream_message(conversation_id: int, chat_request: ChatRequest):
                 max_tokens=chat_request.max_tokens,
                 stream=True,
                 request_id=request_id,
+                think=_thinking_enabled(),
             ):
+                if request_id in _stop_requests:
+                    stopped_seen = True
+                    break
+
                 if "message" in chunk and "content" in chunk["message"]:
                     content = chunk["message"]["content"]
-                    done = chunk.get("done", False)
+                    done = bool(chunk.get("done", False))
                     accumulated += content
-                    # Update the assistant message incrementally
                     repositories.update_message(
-                        assistant_msg["id"],
+                        assistant_id,
                         content=accumulated,
-                        status="streaming",
+                        status="completed" if done else "streaming",
                     )
                     data = {
                         "content": content,
                         "done": done,
                         "model": chunk.get("model", chat_request.model),
-                        "message_id": assistant_msg["id"],
+                        "message_id": assistant_id,
                     }
                     yield f"data: {json.dumps(data)}\n\n"
                     if done:
-                        # Mark assistant message as completed
-                        repositories.update_message(
-                            assistant_msg["id"],
-                            status="completed",
-                        )
-                        repositories.increment_message_count(conversation_id)
+                        completed = True
                         break
                 elif chunk.get("done"):
-                    repositories.update_message(
-                        assistant_msg["id"],
-                        status="completed",
-                    )
-                    repositories.increment_message_count(conversation_id)
-                    yield f"data: {json.dumps({'done': True, 'model': chat_request.model})}\n\n"
+                    completed = True
+                    yield f"data: {json.dumps({'done': True, 'model': chat_request.model, 'message_id': assistant_id})}\n\n"
                     break
+
+            if request_id in _stop_requests:
+                stopped_seen = True
+
+            if stopped_seen:
+                repositories.mark_message_stopped(assistant_id)
+                yield stopped_event()
+            elif completed:
+                # Ensure the final status is persisted even for empty responses.
+                repositories.update_message(assistant_id, status="completed")
+            else:
+                # Upstream ended without a done marker. Persist whatever was
+                # received as a completed response instead of leaving it stuck
+                # in "streaming".
+                repositories.update_message(
+                    assistant_id,
+                    content=accumulated,
+                    status="completed",
+                )
+                yield f"data: {json.dumps({'done': True, 'model': chat_request.model, 'message_id': assistant_id})}\n\n"
+        except (asyncio.CancelledError, GeneratorExit):
+            # Client disconnected mid-stream (e.g. page closed). Keep the
+            # partial content and mark the message stopped.
+            repositories.mark_message_stopped(assistant_id)
+            raise
         except OllamaModelNotFoundError as exc:
-            repositories.mark_message_error(assistant_msg["id"])
-            yield f"data: {json.dumps({'error': str(exc), 'done': True})}\n\n"
+            if request_id in _stop_requests:
+                repositories.mark_message_stopped(assistant_id)
+                yield stopped_event()
+            else:
+                repositories.mark_message_error(assistant_id)
+                yield f"data: {json.dumps({'error': str(exc), 'done': True})}\n\n"
         except OllamaConnectionError as exc:
-            repositories.mark_message_error(assistant_msg["id"])
-            yield f"data: {json.dumps({'error': str(exc), 'done': True})}\n\n"
+            if request_id in _stop_requests:
+                repositories.mark_message_stopped(assistant_id)
+                yield stopped_event()
+            else:
+                repositories.mark_message_error(assistant_id)
+                yield f"data: {json.dumps({'error': str(exc), 'done': True})}\n\n"
         except OllamaServiceError as exc:
-            repositories.mark_message_error(assistant_msg["id"])
-            yield f"data: {json.dumps({'error': exc.message, 'done': True})}\n\n"
+            if request_id in _stop_requests:
+                repositories.mark_message_stopped(assistant_id)
+                yield stopped_event()
+            else:
+                repositories.mark_message_error(assistant_id)
+                yield f"data: {json.dumps({'error': exc.message, 'done': True})}\n\n"
         except Exception as exc:
-            repositories.mark_message_error(assistant_msg["id"])
-            yield f"data: {json.dumps({'error': str(exc), 'done': True})}\n\n"
+            if request_id in _stop_requests:
+                repositories.mark_message_stopped(assistant_id)
+                yield stopped_event()
+            else:
+                repositories.mark_message_error(assistant_id)
+                yield f"data: {json.dumps({'error': str(exc), 'done': True})}\n\n"
+        finally:
+            _stop_requests.discard(request_id)
+            repositories.refresh_message_count(conversation_id)
 
     return StreamingResponse(
         event_generator(),
@@ -408,20 +522,34 @@ async def stream_message(conversation_id: int, chat_request: ChatRequest):
     description="Stop an active streaming generation for a conversation.",
 )
 async def stop_message(conversation_id: int, stop_request: StopRequest):
-    """Stop an active generation."""
+    """Stop an active generation and mark the assistant message as stopped."""
     service = _get_service()
     try:
+        msg = repositories.get_message_by_request_id(
+            f"{stop_request.request_id}-assistant"
+        )
+        # Only a message that is still streaming can be stopped. This prevents
+        # a late stop request from overwriting a completed (or errored) reply.
+        is_streaming = msg is not None and msg.get("status") == "streaming"
+        if is_streaming:
+            # Record the stop *before* closing the upstream stream so the
+            # generator reports "stopped" rather than an upstream error.
+            _stop_requests.add(stop_request.request_id)
+
         stopped = await service.stop_stream(stop_request.request_id)
-        # Mark the assistant message as stopped
-        # Find the streaming message for this request
-        msg = repositories.get_message_by_request_id(f"{stop_request.request_id}-assistant")
-        if msg:
+
+        if is_streaming and msg is not None:
             repositories.mark_message_stopped(msg["id"])
+            repositories.refresh_message_count(conversation_id)
+        elif not is_streaming:
+            _stop_requests.discard(stop_request.request_id)
+
         return {
             "stopped": stopped,
             "message": "Generation stop requested.",
         }
     except Exception as exc:
+        _stop_requests.discard(stop_request.request_id)
         raise HTTPException(
             status_code=500,
             detail={

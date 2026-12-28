@@ -10,10 +10,12 @@ from typing import List, Tuple
 from app.db.schema import (
     CREATE_TABLES,
     CREATE_INDEXES,
+    FTS_REBUILD,
     FTS_TABLES,
     FTS_TRIGGERS,
     INSERT_DEFAULT_SETTINGS,
     INSERT_SCHEMA_VERSION,
+    SCHEMA_MIGRATIONS,
     SCHEMA_VERSION,
 )
 from app.db.session import get_connection, transaction
@@ -50,13 +52,16 @@ def is_migrated(version: int) -> bool:
 def run_migrations() -> List[Tuple[int, str]]:
     """Apply all pending migrations up to SCHEMA_VERSION.
 
-    Returns a list of (version, name) tuples that were applied.
+    All schema statements are idempotent (CREATE ... IF NOT EXISTS), so the
+    full schema is re-applied and any missing version rows are recorded. This
+    keeps upgrades from older databases (e.g. version 3 -> 4) safe.
+
+    Returns a list of (version, name) tuples that were newly recorded.
     """
-    applied: List[Tuple[int, str]] = []
     current_version = get_current_version()
 
     if current_version >= SCHEMA_VERSION:
-        return applied
+        return []
 
     with transaction() as conn:
         # Create all tables
@@ -73,23 +78,24 @@ def run_migrations() -> List[Tuple[int, str]]:
         for stmt in FTS_TRIGGERS:
             conn.execute(stmt)
 
+        # Rebuild FTS indexes so pre-existing rows are searchable with the
+        # current triggers (FTS5 external-content tables do not backfill).
+        for stmt in FTS_REBUILD:
+            conn.execute(stmt)
+
         # Insert default settings
         for stmt in INSERT_DEFAULT_SETTINGS:
             conn.execute(stmt)
 
-        # Record schema version
-        conn.execute(
-            "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (1, 'initial_schema')"
-        )
-        conn.execute(
-            "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (2, 'agents_schema')"
-        )
-        conn.execute(
-            "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (3, 'tools_schema')"
-        )
+        # Record every schema version up to SCHEMA_VERSION
+        for stmt in INSERT_SCHEMA_VERSION:
+            conn.execute(stmt)
 
-        applied.append((SCHEMA_VERSION, "tools_schema"))
-
+    applied = [
+        (version, name)
+        for version, name in SCHEMA_MIGRATIONS
+        if version > current_version
+    ]
     return applied
 
 
@@ -99,6 +105,9 @@ def needs_migration() -> bool:
 
 
 def initialize_database() -> None:
-    """Initialize the database: run migrations if needed."""
+    """Initialize the database: run migrations and recover stale state."""
     if needs_migration():
         run_migrations()
+    from app.db.repositories import recover_stale_streams
+
+    recover_stale_streams()

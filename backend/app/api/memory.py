@@ -66,6 +66,68 @@ async def create_memory(memory: MemoryEntryCreate):
     )
 
 
+# ---------------------------------------------------------------------------
+# Memory retrieval for AI context
+# ---------------------------------------------------------------------------
+# NOTE: static paths ("/memory/retrieve", "/memory/search") must be declared
+# before the parameterised "/memory/{entry_id}" route. Otherwise Starlette
+# matches "retrieve" as {entry_id} and returns a 422 int-parsing error.
+
+@router.get(
+    "/memory/retrieve",
+    response_model=List[MemoryEntryResponse],
+    summary="Retrieve relevant memories",
+    description="Retrieve relevant memories for AI context. Includes global "
+                "memories and, if project_id is given, project-specific memories.",
+)
+async def retrieve_memories(
+    project_id: Optional[int] = Query(None, description="Project ID for project-scoped memories"),
+    limit: int = Query(10, ge=1, le=50, description="Maximum number of memories to retrieve"),
+):
+    """Retrieve relevant memories for AI context."""
+    # Get settings to check if memory retrieval is enabled
+    settings_dict = repositories.get_all_settings()
+    if settings_dict.get("memory_retrieval_enabled", "true") != "true":
+        return []
+
+    # Retrieve memories ordered by importance
+    rows = repositories.list_memory_entries(
+        project_id=project_id,
+        limit=limit,
+        offset=0,
+    )
+    return rows
+
+
+@router.post(
+    "/memory/search",
+    response_model=MemoryEntryListResponse,
+    summary="Search memory entries",
+    description="Search memory entries using FTS5 full-text search.",
+)
+async def search_memories(
+    query: str = Query(..., description="Search query"),
+    project_id: Optional[int] = Query(None, description="Filter by project ID"),
+    limit: int = Query(20, ge=1, le=100),
+):
+    """Search memory entries using FTS5."""
+    # Note: SQLite FTS5 doesn't easily support combined project_id filter
+    # We'll search all and filter in Python if needed
+    import sqlite3
+
+    try:
+        rows = repositories.search_memory(query=query, limit=limit * 2)
+    except sqlite3.OperationalError:
+        raise HTTPException(
+            status_code=400,
+            detail={"detail": "Invalid search query", "type": "invalid_query"},
+        )
+    if project_id is not None:
+        rows = [r for r in rows if r.get("project_id") == project_id or r.get("project_id") is None]
+    rows = rows[:limit]
+    return {"memories": rows, "total": len(rows)}
+
+
 @router.get(
     "/memory/{entry_id}",
     response_model=MemoryEntryResponse,
@@ -135,55 +197,3 @@ async def clear_memories(
     """Clear memory entries."""
     repositories.clear_memory_entries(project_id=project_id)
     return None
-
-
-# ---------------------------------------------------------------------------
-# Memory retrieval for AI context
-# ---------------------------------------------------------------------------
-
-@router.get(
-    "/memory/retrieve",
-    response_model=List[MemoryEntryResponse],
-    summary="Retrieve relevant memories",
-    description="Retrieve relevant memories for AI context. Includes global "
-                "memories and, if project_id is given, project-specific memories.",
-)
-async def retrieve_memories(
-    project_id: Optional[int] = Query(None, description="Project ID for project-scoped memories"),
-    limit: int = Query(10, ge=1, le=50, description="Maximum number of memories to retrieve"),
-):
-    """Retrieve relevant memories for AI context."""
-    # Get settings to check if memory retrieval is enabled
-    settings_dict = repositories.get_all_settings()
-    if settings_dict.get("memory_retrieval_enabled", "true") != "true":
-        return []
-
-    # Retrieve memories ordered by importance
-    rows = repositories.list_memory_entries(
-        project_id=project_id,
-        limit=limit,
-        offset=0,
-    )
-    return rows
-
-
-@router.post(
-    "/memory/search",
-    response_model=MemoryEntryListResponse,
-    summary="Search memory entries",
-    description="Search memory entries using FTS5 full-text search.",
-)
-async def search_memories(
-    query: str = Query(..., description="Search query"),
-    project_id: Optional[int] = Query(None, description="Filter by project ID"),
-    limit: int = Query(20, ge=1, le=100),
-):
-    """Search memory entries using FTS5."""
-    # Note: SQLite FTS5 doesn't easily support combined project_id filter
-    # We'll search all and filter in Python if needed
-    from app.db import repositories as repo
-    rows = repo.search_memory(query=query, limit=limit * 2)
-    if project_id is not None:
-        rows = [r for r in rows if r.get("project_id") == project_id or r.get("project_id") is None]
-    rows = rows[:limit]
-    return {"memories": rows, "total": len(rows)}

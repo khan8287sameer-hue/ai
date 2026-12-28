@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 7
 
 CREATE_TABLES = [
     """
@@ -97,6 +97,18 @@ CREATE_TABLES = [
     )
     """,
     """
+    CREATE TABLE IF NOT EXISTS knowledge_documents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'general',
+        tags TEXT NOT NULL DEFAULT '[]',
+        source TEXT NOT NULL DEFAULT 'manual',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
     CREATE TABLE IF NOT EXISTS agents (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
@@ -156,6 +168,20 @@ CREATE_TABLES = [
         completed_at TEXT
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS git_repositories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        slug TEXT NOT NULL UNIQUE,
+        path TEXT NOT NULL UNIQUE,
+        remote_url TEXT NOT NULL DEFAULT '',
+        provider TEXT NOT NULL DEFAULT 'github',
+        default_branch TEXT NOT NULL DEFAULT '',
+        last_synced_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
 ]
 
 # Indexes for performance
@@ -180,6 +206,10 @@ CREATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_tool_executions_tool_id ON tool_executions(tool_id)",
     "CREATE INDEX IF NOT EXISTS idx_tool_executions_agent_id ON tool_executions(agent_id)",
     "CREATE INDEX IF NOT EXISTS idx_tool_executions_started_at ON tool_executions(started_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_skills_created_at ON skills(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_knowledge_documents_category ON knowledge_documents(category)",
+    "CREATE INDEX IF NOT EXISTS idx_knowledge_documents_updated_at ON knowledge_documents(updated_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_git_repositories_updated_at ON git_repositories(updated_at DESC)",
 ]
 
 # FTS5 virtual tables for search
@@ -210,6 +240,14 @@ FTS_TABLES = [
     CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
         content,
         content=memory_entries,
+        content_rowid=id
+    )
+    """,
+    """
+    CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(
+        title,
+        content,
+        content=knowledge_documents,
         content_rowid=id
     )
     """,
@@ -263,6 +301,50 @@ FTS_TRIGGERS = [
         INSERT INTO memory_fts(memory_fts, rowid, content) VALUES ('delete', old.id, old.content);
     END
     """,
+    """
+    CREATE TRIGGER IF NOT EXISTS memory_au AFTER UPDATE ON memory_entries BEGIN
+        INSERT INTO memory_fts(memory_fts, rowid, content) VALUES ('delete', old.id, old.content);
+        INSERT INTO memory_fts(rowid, content) VALUES (new.id, new.content);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS messages_au AFTER UPDATE ON messages BEGIN
+        INSERT INTO messages_fts(messages_fts, rowid, content) VALUES ('delete', old.id, old.content);
+        INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS projects_au AFTER UPDATE ON projects BEGIN
+        INSERT INTO projects_fts(projects_fts, rowid, name, description) VALUES ('delete', old.id, old.name, old.description);
+        INSERT INTO projects_fts(rowid, name, description) VALUES (new.id, new.name, new.description);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS knowledge_ai AFTER INSERT ON knowledge_documents BEGIN
+        INSERT INTO knowledge_fts(rowid, title, content) VALUES (new.id, new.title, new.content);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS knowledge_ad AFTER DELETE ON knowledge_documents BEGIN
+        INSERT INTO knowledge_fts(knowledge_fts, rowid, title, content) VALUES ('delete', old.id, old.title, old.content);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS knowledge_au AFTER UPDATE ON knowledge_documents BEGIN
+        INSERT INTO knowledge_fts(knowledge_fts, rowid, title, content) VALUES ('delete', old.id, old.title, old.content);
+        INSERT INTO knowledge_fts(rowid, title, content) VALUES (new.id, new.title, new.content);
+    END
+    """,
+]
+
+# FTS index rebuild statements. Executed during a migration so that rows
+# created/updated before update triggers existed are indexed as well.
+FTS_REBUILD = [
+    "INSERT INTO conversations_fts(conversations_fts) VALUES('rebuild')",
+    "INSERT INTO messages_fts(messages_fts) VALUES('rebuild')",
+    "INSERT INTO projects_fts(projects_fts) VALUES('rebuild')",
+    "INSERT INTO memory_fts(memory_fts) VALUES('rebuild')",
+    "INSERT INTO knowledge_fts(knowledge_fts) VALUES('rebuild')",
 ]
 
 INSERT_DEFAULT_SETTINGS = [
@@ -275,11 +357,21 @@ INSERT_DEFAULT_SETTINGS = [
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('repeat_penalty', '1.1')",
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('streaming_enabled', 'true')",
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('memory_retrieval_enabled', 'true')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('thinking_enabled', 'false')",
+]
+
+# Ordered migration history. The last entry must match SCHEMA_VERSION.
+SCHEMA_MIGRATIONS = [
+    (1, "initial_schema"),
+    (2, "agents_schema"),
+    (3, "tools_schema"),
+    (4, "skills_schema"),
+    (5, "knowledge_schema"),
+    (6, "thinking_setting"),
+    (7, "git_repositories"),
 ]
 
 INSERT_SCHEMA_VERSION = [
-    "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (1, 'initial_schema')",
-    "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (2, 'agents_schema')",
-    "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (3, 'tools_schema')",
-    "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (4, 'skills_schema')",
+    f"INSERT OR IGNORE INTO schema_migrations (version, name) VALUES ({version}, '{name}')"
+    for version, name in SCHEMA_MIGRATIONS
 ]

@@ -6,6 +6,7 @@ from typing import AsyncIterator
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from app.db import repositories
 from app.models.ai import (
     ChatRequest,
     ChatResponse,
@@ -32,6 +33,17 @@ def _get_service() -> OllamaService:
     return _service
 
 
+def _thinking_enabled() -> bool:
+    """Whether thinking-mode tokens should be requested from Ollama."""
+    try:
+        return (
+            repositories.get_all_settings().get("thinking_enabled", "false")
+            == "true"
+        )
+    except Exception:
+        return False
+
+
 async def _ollama_stream_generator(
     request: Request,
     service: OllamaService,
@@ -41,6 +53,7 @@ async def _ollama_stream_generator(
     context_length: int,
     max_tokens: int,
     request_id: str,
+    think: bool = False,
 ) -> AsyncIterator[str]:
     """Generate SSE-formatted events from Ollama chat stream.
 
@@ -56,6 +69,7 @@ async def _ollama_stream_generator(
             max_tokens=max_tokens,
             stream=True,
             request_id=request_id,
+            think=think,
         ):
             # If the client disconnected, stop sending further events.
             if await request.is_disconnected():
@@ -131,6 +145,7 @@ async def chat(request: Request, chat_request: ChatRequest):
             context_length=chat_request.context_length,
             max_tokens=chat_request.max_tokens,
             request_id=request_id,
+            think=_thinking_enabled(),
         ),
         media_type="text/event-stream",
         headers={
