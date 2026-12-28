@@ -93,3 +93,31 @@ separately scripted in the browser run).
 - `npm run lint` — passed (exit code 0, 0 errors / 0 warnings)
 - `npm run build` — passed; 13 application routes generated including `/git`
 - Backend `pytest -q` — 61 passed
+
+## Addendum — Intelligence navigation item (2026-12-28)
+
+The Advanced Visualization batch added one more first-class destination, so
+the navigation definition (`NAVIGATION_ITEMS` in
+`frontend/src/components/layout/sidebar.tsx`) now contains **13 items**:
+
+`Dashboard`, **`Intelligence`** (`/intelligence`, `Radar` icon), `AI Workspace`,
+`Projects`, `Git`, `Agents`, `Models`, `Tools`, `Skills`, `Knowledge Base`,
+`Memory`, `Activity Logs`, `Settings`.
+
+- **Intelligence** sits directly after Dashboard and is marked active on
+  `/intelligence` and nested paths through the same URL-derived
+  `isNavigationItemActive()` helper; `/` stays exact-match only.
+- The nav list still scrolls independently inside the fixed-height aside, so
+  13 items remain reachable on short viewports; the mobile drawer, desktop
+  collapse persistence and `Escape` handling are unchanged.
+- The page uses the shared `Sidebar`, `Header` and shell offsets
+  (`md:ml-64` / `md:ml-16` via the page wrapper) like every other route.
+- Browser verification at the time of writing: `/intelligence` renders with
+  the 13th item highlighted, 390 px iframe shows the mobile drawer unchanged
+  and no horizontal overflow on the page.
+- Route and API documentation: `docs/ADVANCED_VISUALIZATION_REPORT.md`.
+  Frontend production build now generates **15 routes** (13 original + `/intelligence`
+  + `/dashboard` alias); backend tests were 67 passed at the end of that batch.
+
+The counts in the sections above (12 items, 13 routes, 61 tests) describe the
+sidebar-repair batch and are kept as the historical record.
