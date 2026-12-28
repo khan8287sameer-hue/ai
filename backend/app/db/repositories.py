@@ -3184,8 +3184,256 @@ def get_asset(asset_id: int) -> Optional[dict]:
 
 
 # ============================================================================
-# Local Project Management
+# Cybersecurity Scans
 # ============================================================================
+
+def create_cyber_scan(
+    name: str,
+    target: str,
+    description: str = "",
+    tools: Optional[List[str]] = None,
+    assessment_id: Optional[str] = None,
+    created_by: str = "user",
+) -> dict:
+    """Create a new security scan record.
+
+    The scan itself does not execute anything: each requested tool becomes a
+    scan step linked to a terminal approval request created by the scanner
+    service. Commands run only after a human approves the corresponding
+    approval through the terminal approval gateway.
+    """
+    import uuid
+
+    if tools is None:
+        tools = []
+    scan_id = "scan-" + uuid.uuid4().hex[:12]
+    with transaction() as conn:
+        conn.execute(
+            """
+            INSERT INTO cyber_scans
+            (id, name, target, description, tools, assessment_id,
+             status, created_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, datetime('now'), datetime('now'))
+            """,
+            (
+                scan_id, name, target, description,
+                json.dumps(tools), assessment_id, created_by,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM cyber_scans WHERE id = ?", (scan_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def get_cyber_scan(scan_id: str) -> Optional[dict]:
+    """Get a scan by ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM cyber_scans WHERE id = ?", (scan_id,)
+    ).fetchone()
+    if row:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "tools", [])
+        return result
+    return None
+
+
+def list_cyber_scans(
+    assessment_id: Optional[str] = None,
+    status: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> List[dict]:
+    """List scans with optional filtering."""
+    conditions = []
+    params: List[Any] = []
+    if assessment_id is not None:
+        conditions.append("assessment_id = ?")
+        params.append(assessment_id)
+    if status is not None:
+        conditions.append("status = ?")
+        params.append(status)
+    where_clause = " AND ".join(conditions) if conditions else "1=1"
+    params.extend([limit, offset])
+    conn = get_connection()
+    rows = conn.execute(
+        f"""
+        SELECT * FROM cyber_scans
+        WHERE {where_clause}
+        ORDER BY created_at DESC
+        LIMIT ? OFFSET ?
+        """,
+        params,
+    ).fetchall()
+    results = []
+    for row in rows:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "tools", [])
+        results.append(result)
+    return results
+
+
+def update_cyber_scan(
+    scan_id: str,
+    name: Optional[str] = None,
+    target: Optional[str] = None,
+    description: Optional[str] = None,
+    tools: Optional[List[str]] = None,
+    assessment_id: Optional[str] = None,
+    status: Optional[str] = None,
+    started_at: Optional[str] = None,
+    completed_at: Optional[str] = None,
+) -> Optional[dict]:
+    """Update a scan record."""
+    updates = []
+    params: List[Any] = []
+    if name is not None:
+        updates.append("name = ?")
+        params.append(name)
+    if target is not None:
+        updates.append("target = ?")
+        params.append(target)
+    if description is not None:
+        updates.append("description = ?")
+        params.append(description)
+    if tools is not None:
+        updates.append("tools = ?")
+        params.append(json.dumps(tools))
+    if assessment_id is not None:
+        updates.append("assessment_id = ?")
+        params.append(assessment_id)
+    if status is not None:
+        updates.append("status = ?")
+        params.append(status)
+    if started_at is not None:
+        updates.append("started_at = ?")
+        params.append(started_at)
+    if completed_at is not None:
+        updates.append("completed_at = ?")
+        params.append(completed_at)
+    if not updates:
+        return get_cyber_scan(scan_id)
+    updates.append("updated_at = datetime('now')")
+    params.append(scan_id)
+
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE cyber_scans SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_cyber_scan(scan_id)
+
+
+def delete_cyber_scan(scan_id: str) -> bool:
+    """Delete a scan and its steps."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id FROM cyber_scans WHERE id = ?", (scan_id,)
+    ).fetchone()
+    if not row:
+        return False
+    with transaction() as conn:
+        conn.execute(
+            "DELETE FROM cyber_scan_steps WHERE scan_id = ?", (scan_id,)
+        )
+        conn.execute(
+            "DELETE FROM cyber_scans WHERE id = ?", (scan_id,)
+        )
+    return True
+
+
+def create_cyber_scan_step(
+    scan_id: str,
+    tool: str,
+    command: str,
+    approval_id: Optional[int] = None,
+    status: str = "pending",
+    tool_available: bool = True,
+) -> dict:
+    """Create a scan step linked to a terminal approval."""
+    with transaction() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO cyber_scan_steps
+            (scan_id, tool, command, approval_id, status, tool_available,
+             created_at)
+            VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+            """,
+            (scan_id, tool, command, approval_id, status,
+             1 if tool_available else 0),
+        )
+        step_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM cyber_scan_steps WHERE id = ?", (step_id,)
+        ).fetchone()
+        return _row_to_dict(row)
+
+
+def get_cyber_scan_step(step_id: int) -> Optional[dict]:
+    """Get a scan step by ID."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM cyber_scan_steps WHERE id = ?", (step_id,)
+    ).fetchone()
+    return _row_to_dict(row) if row else None
+
+
+def list_cyber_scan_steps(scan_id: str) -> List[dict]:
+    """List all steps of a scan, oldest first."""
+    conn = get_connection()
+    rows = conn.execute(
+        """
+        SELECT * FROM cyber_scan_steps
+        WHERE scan_id = ?
+        ORDER BY id ASC
+        """,
+        (scan_id,),
+    ).fetchall()
+    return [_row_to_dict(r) for r in rows]
+
+
+def update_cyber_scan_step(
+    step_id: int,
+    status: Optional[str] = None,
+    exit_code: Optional[int] = None,
+    output: Optional[str] = None,
+    error_output: Optional[str] = None,
+    execution_time_ms: Optional[int] = None,
+) -> Optional[dict]:
+    """Update a scan step after its approval is executed."""
+    updates = []
+    params: List[Any] = []
+    if status is not None:
+        updates.append("status = ?")
+        params.append(status)
+    if exit_code is not None:
+        updates.append("exit_code = ?")
+        params.append(exit_code)
+    if output is not None:
+        updates.append("output = ?")
+        params.append(output)
+    if error_output is not None:
+        updates.append("error_output = ?")
+        params.append(error_output)
+    if execution_time_ms is not None:
+        updates.append("execution_time_ms = ?")
+        params.append(execution_time_ms)
+    if status is not None and status in ("executed", "failed", "cancelled", "rejected"):
+        updates.append("completed_at = datetime('now')")
+        if status == "executed" and not any(
+            u.startswith("executed_at") for u in updates
+        ):
+            updates.append("executed_at = datetime('now')")
+    if not updates:
+        return get_cyber_scan_step(step_id)
+    params.append(step_id)
+    with transaction() as conn:
+        conn.execute(
+            f"UPDATE cyber_scan_steps SET {', '.join(updates)} WHERE id = ?",
+            params,
+        )
+    return get_cyber_scan_step(step_id)
 
 def validate_local_path(path_str: str) -> Dict[str, Any]:
     """Validate a local path for project registration.

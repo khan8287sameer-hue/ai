@@ -16,9 +16,11 @@ All data is real — no fabricated findings, scans, or threat maps.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, status
+from pydantic import BaseModel, Field
 
 from app.db import repositories
 from app.models.database import (
@@ -36,6 +38,7 @@ from app.models.database import (
     CyberFindingListResponse,
     CyberFindingResponse,
     CyberFindingUpdate,
+    CyberScanCreate,
     CyberSecurityScopeCreate,
     CyberSecurityScopeListResponse,
     CyberSecurityScopeResponse,
@@ -57,6 +60,8 @@ from app.models.database import (
     CyberThreatIntelResponse,
     CyberThreatIntelUpdate,
 )
+from app.services.cyber_scanner import scanner
+from app.services.terminal_policy import TerminalError
 
 router = APIRouter()
 
@@ -847,3 +852,160 @@ def update_asset(asset_id: int, payload: CyberAssetInventoryUpdate):
         last_seen=payload.last_seen,
         is_active=payload.is_active,
     )
+
+
+# ---------------------------------------------------------------------------
+# Scans (loopback-only, approval-gated)
+# ---------------------------------------------------------------------------
+
+
+class CyberScanStepOut(BaseModel):
+    id: int
+    scan_id: str
+    tool: str
+    command: str
+    approval_id: Optional[int] = None
+    status: str
+    exit_code: Optional[int] = None
+    output: Optional[str] = None
+    error_output: Optional[str] = None
+    execution_time_ms: Optional[int] = None
+    tool_available: bool
+
+
+class CyberScanOut(BaseModel):
+    id: str
+    name: str
+    target: str
+    description: str = ""
+    tools: List[str] = Field(default_factory=list)
+    assessment_id: Optional[str] = None
+    status: str
+    step_count: int = 0
+    steps: List[CyberScanStepOut] = Field(default_factory=list)
+    created_by: str = "user"
+    created_at: datetime
+    updated_at: datetime
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+
+
+class CyberScanListOut(BaseModel):
+    scans: List[CyberScanOut]
+    total: int
+
+
+def _scan_out(result: Dict[str, Any]) -> Dict[str, Any]:
+    """Shape a scanner result dict as a CyberScanOut payload."""
+    scan = dict(result.get("scan", {}))
+    scan["steps"] = result.get("steps", [])
+    scan["status"] = result.get("status", scan.get("status"))
+    scan["step_count"] = len(scan.get("steps", []))
+    return scan
+
+
+@router.post(
+    "/cybersecurity/scans",
+    response_model=CyberScanOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a loopback-only security scan",
+)
+def create_scan(payload: CyberScanCreate) -> Dict[str, Any]:
+    """Create a security scan.
+
+    Creates one terminal approval per requested tool (tools not installed on
+    the host are recorded as failed steps without an approval). No command
+    runs until a human approves the corresponding request through the
+    terminal approval gateway (POST /api/terminal/approvals/{id}/approve).
+    Targets are restricted to loopback addresses.
+    """
+    try:
+        result = scanner.create_scan(
+            name=payload.name,
+            target=payload.target,
+            tools=payload.tools,
+            description=payload.description,
+            assessment_id=payload.assessment_id,
+        )
+    except TerminalError as exc:
+        detail: Dict[str, Any] = {
+            "detail": exc.message,
+            "type": exc.code,
+            "code": exc.code,
+        }
+        if exc.details:
+            detail.update(exc.details)
+        raise HTTPException(status_code=exc.status_code, detail=detail)
+    return _scan_out(result)
+
+
+@router.get(
+    "/cybersecurity/scans",
+    response_model=CyberScanListOut,
+    summary="List security scans",
+)
+def list_scans(
+    assessment_id: Optional[str] = Query(None, max_length=64),
+    status: Optional[str] = Query(None, max_length=20),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> Dict[str, Any]:
+    """List security scans with their live computed statuses."""
+    data = scanner.list_scans(
+        assessment_id=assessment_id, status=status, limit=limit, offset=offset
+    )
+    out = []
+    for entry in data["scans"]:
+        out.append(
+            {
+                **entry,
+                "steps": entry.get("steps", []),
+                "step_count": entry.get("step_count", 0),
+            }
+        )
+    return {"scans": out, "total": data["total"]}
+
+
+@router.get(
+    "/cybersecurity/scans/{scan_id}",
+    response_model=CyberScanOut,
+    summary="Get a security scan",
+)
+def get_scan(scan_id: str) -> Dict[str, Any]:
+    result = scanner.get_scan(scan_id)
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"detail": "Scan not found", "type": "not_found"},
+        )
+    return _scan_out(result)
+
+
+@router.delete(
+    "/cybersecurity/scans/{scan_id}",
+    response_model=CyberScanOut,
+    summary="Cancel a security scan",
+)
+def cancel_scan(scan_id: str) -> Dict[str, Any]:
+    """Cancel a scan: abort pending/in-flight approvals and mark it cancelled.
+
+    Only pending or in-flight approvals are revoked; already decided steps
+    keep their results. The scan record is preserved for audit.
+    """
+    try:
+        updated = scanner.cancel_scan(scan_id)
+    except TerminalError as exc:
+        detail = {
+            "detail": exc.message,
+            "type": exc.code,
+            "code": exc.code,
+        }
+        if exc.details:
+            detail.update(exc.details)
+        raise HTTPException(status_code=exc.status_code, detail=detail)
+    if updated is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"detail": "Scan not found", "type": "not_found"},
+        )
+    return scanner.get_scan(scan_id)

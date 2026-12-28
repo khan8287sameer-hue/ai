@@ -32,6 +32,7 @@ from app.api.search import router as search_router
 from app.api.skills import router as skills_router
 from app.api.settings import router as settings_router
 from app.api.system import router as system_router
+from app.api.tasks import router as tasks_router
 from app.api.terminal import router as terminal_router
 from app.api.tools import router as tools_router
 from app.api.visualizations import router as visualizations_router
@@ -139,6 +140,9 @@ app.include_router(system_router, prefix="/api")
 
 # Elevyn Integrated Terminal (PTY sessions, streaming, AI approval gateway)
 app.include_router(terminal_router, prefix="/api")
+
+# AI task orchestration (natural language -> decomposable plans -> approval gateway)
+app.include_router(tasks_router, prefix="/api")
 
 # Cybersecurity Ecosystem (tool registry, skills, assessments, findings)
 app.include_router(cybersecurity_router, prefix="/api")

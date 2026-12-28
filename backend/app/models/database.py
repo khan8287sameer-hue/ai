@@ -876,6 +876,96 @@ class CyberAssetInventoryListResponse(BaseModel):
     total: int
 
 
+# ---------------------------------------------------------------------------
+# Cybersecurity Scans (schema v12)
+#
+# Scan steps are executed exclusively through the terminal approval gateway
+# (app/services/terminal_approvals.py). Each step references one approval
+# record; no scan command ever runs without an explicit approval decision.
+# ---------------------------------------------------------------------------
+
+class CyberScanStepBase(BaseModel):
+    scan_id: str
+    tool: str = Field(..., pattern="^(whoami|ipconfig|netstat|nmap|curl)$")
+    command: str = Field(..., min_length=1, max_length=4000)
+    approval_id: Optional[int] = None
+
+
+class CyberScanStepCreate(CyberScanStepBase):
+    pass
+
+
+class CyberScanStepUpdate(BaseModel):
+    tool: Optional[str] = Field(None, pattern="^(whoami|ipconfig|netstat|nmap|curl)$")
+    command: Optional[str] = Field(None, min_length=1, max_length=4000)
+    approval_id: Optional[int] = None
+    status: Optional[str] = Field(None, pattern="^(pending|approved|rejected|executed|failed|cancelled)$")
+    exit_code: Optional[int] = None
+    output: Optional[str] = None
+    error_output: Optional[str] = None
+    execution_time_ms: Optional[int] = None
+    tool_available: Optional[bool] = None
+
+
+class CyberScanStepResponse(CyberScanStepBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    status: str
+    exit_code: Optional[int] = None
+    output: Optional[str] = None
+    error_output: Optional[str] = None
+    execution_time_ms: Optional[int] = None
+    tool_available: bool
+    created_at: datetime
+    executed_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+
+
+class CyberScanStepListResponse(BaseModel):
+    steps: List[CyberScanStepResponse]
+    total: int
+
+
+class CyberScanBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    target: str = Field(..., min_length=1, max_length=200)
+    description: Optional[str] = ""
+    tools: Optional[List[str]] = Field(default_factory=list)
+    assessment_id: Optional[str] = None
+
+
+class CyberScanCreate(CyberScanBase):
+    pass
+
+
+class CyberScanUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=200)
+    target: Optional[str] = Field(None, min_length=1, max_length=200)
+    description: Optional[str] = None
+    tools: Optional[List[str]] = None
+    assessment_id: Optional[str] = None
+    status: Optional[str] = Field(None, pattern="^(pending|running|completed|cancelled|failed)$")
+
+
+class CyberScanResponse(CyberScanBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    status: str
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    steps: List[CyberScanStepResponse] = Field(default_factory=list)
+
+
+class CyberScanListResponse(BaseModel):
+    scans: List[CyberScanResponse]
+    total: int
+
+
 # ============================================================================
 # Local Project Models
 # ============================================================================
@@ -949,3 +1039,75 @@ class PathValidationResponse(BaseModel):
     errors: List[str] = Field(default_factory=list)
     detected_tech: Optional[List[str]] = None
     git_info: Optional[Dict[str, Any]] = None
+
+
+# ============================================================================
+# AI Task Orchestration Models
+# ============================================================================
+
+class SubtaskBase(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    description: str = Field("", max_length=1000)
+    command: Optional[str] = Field(None, max_length=4000)
+    shell: Optional[str] = Field("powershell", max_length=20)
+    rationale: str = Field("", max_length=1000)
+    requires_approval: bool = True
+
+
+class Subtask(SubtaskBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    status: str = Field("pending")
+    risk_level: str = "medium"
+    risk_reasons: List[str] = Field(default_factory=list)
+    forbidden: bool = False
+    approval_id: Optional[int] = None
+    exit_code: Optional[int] = None
+    output: Optional[str] = None
+    error: Optional[str] = None
+
+
+class TaskPlanBase(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    description: str = Field("", max_length=1000)
+    request: str = Field(..., min_length=1)
+    source: str = Field("ai", pattern="^(ai|manual)$")
+
+
+class TaskPlanCreate(TaskPlanBase):
+    pass
+
+
+class TaskPlanUpdate(BaseModel):
+    title: Optional[str] = Field(None, min_length=1, max_length=200)
+    description: Optional[str] = Field(None, max_length=1000)
+    status: Optional[str] = Field(None, pattern="^(pending|approved|rejected|executed|failed|cancelled|partial)$")
+    source: Optional[str] = Field(None, pattern="^(ai|manual)$")
+
+
+class TaskPlanResponse(TaskPlanBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    status: str
+    subtasks: List[Subtask] = Field(default_factory=list)
+    summary: str
+    created_at: datetime
+    updated_at: datetime
+    decided_at: Optional[datetime] = None
+    executed_at: Optional[datetime] = None
+
+
+class TaskPlanListResponse(BaseModel):
+    plans: List[TaskPlanResponse]
+    total: int
+
+
+class TaskStatusResponse(BaseModel):
+    plan_id: int
+    status: str
+    subtask_count: int
+    subtask_statuses: Dict[str, int] = Field(default_factory=dict)
+    pending_approvals: int
+    executable: bool

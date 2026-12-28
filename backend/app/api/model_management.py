@@ -185,7 +185,7 @@ async def delete_model(model_name: str):
     # Delete the model from Ollama
     try:
         client = await service._get_client()
-        response = await client.delete(
+        response = await client.post(
             "/api/delete",
             json={"name": model_name},
         )

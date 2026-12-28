@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 12
 
 CREATE_TABLES = [
     """
@@ -470,6 +470,43 @@ CREATE_TABLES = [
     )
     """,
     """
+    CREATE TABLE IF NOT EXISTS cyber_scans (
+        id TEXT PRIMARY KEY,
+        assessment_id TEXT REFERENCES cyber_assessments(id) ON DELETE SET NULL,
+        name TEXT NOT NULL,
+        target TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        tools TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'running', 'completed', 'cancelled', 'failed')),
+        created_by TEXT NOT NULL DEFAULT 'user',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        started_at TEXT,
+        completed_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS cyber_scan_steps (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        scan_id TEXT NOT NULL REFERENCES cyber_scans(id) ON DELETE CASCADE,
+        tool TEXT NOT NULL,
+        command TEXT NOT NULL,
+        approval_id INTEGER REFERENCES terminal_approvals(id) ON DELETE SET NULL,
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'approved', 'rejected', 'executed', 'failed', 'cancelled')),
+        exit_code INTEGER,
+        output TEXT,
+        error_output TEXT,
+        execution_time_ms INTEGER,
+        tool_available INTEGER NOT NULL DEFAULT 1
+            CHECK (tool_available IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        executed_at TEXT,
+        completed_at TEXT
+    )
+    """,
+    """
     CREATE TABLE IF NOT EXISTS local_projects (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
@@ -489,6 +526,69 @@ CREATE_TABLES = [
         status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'unavailable')),
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS task_plans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        request TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'approved', 'rejected', 'executed', 'failed', 'cancelled', 'partial')),
+        source TEXT NOT NULL DEFAULT 'ai'
+            CHECK (source IN ('ai', 'manual')),
+        subtasks TEXT NOT NULL DEFAULT '[]',
+        summary TEXT DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        decided_at TEXT,
+        executed_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS task_subtasks (
+        id TEXT PRIMARY KEY,
+        plan_id INTEGER NOT NULL REFERENCES task_plans(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        shell_command TEXT,
+        tool TEXT NOT NULL DEFAULT 'terminal'
+            CHECK (tool IN ('terminal', 'knowledge', 'memory', 'cyber_tool')),
+        shell TEXT NOT NULL DEFAULT 'powershell'
+            CHECK (shell IN ('powershell', 'cmd')),
+        cwd TEXT,
+        workspace_root TEXT,
+        domain TEXT NOT NULL DEFAULT ''
+            CHECK (domain IN ('coding', 'cybersecurity', 'system_administration', 'knowledge', 'memory')),
+        risk_level TEXT NOT NULL DEFAULT 'medium'
+            CHECK (risk_level IN ('low', 'medium', 'high', 'critical')),
+        requires_approval INTEGER NOT NULL DEFAULT 1
+            CHECK (requires_approval IN (0, 1)),
+        dependencies TEXT NOT NULL DEFAULT '[]',
+        order_index INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'running', 'completed', 'failed', 'cancelled', 'skipped')),
+        approval_id INTEGER REFERENCES terminal_approvals(id) ON DELETE SET NULL,
+        exit_code INTEGER,
+        output TEXT,
+        error TEXT,
+        started_at TEXT,
+        completed_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS task_execution_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        plan_id INTEGER NOT NULL REFERENCES task_plans(id) ON DELETE CASCADE,
+        subtask_id TEXT REFERENCES task_subtasks(id) ON DELETE CASCADE,
+        event_type TEXT NOT NULL,
+        actor TEXT NOT NULL DEFAULT 'system',
+        summary TEXT NOT NULL DEFAULT '',
+        metadata TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
     """,
 ]
@@ -551,10 +651,23 @@ CREATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_cyber_asset_inventory_assessment_id ON cyber_asset_inventory(assessment_id)",
     "CREATE INDEX IF NOT EXISTS idx_cyber_asset_inventory_type ON cyber_asset_inventory(asset_type)",
     "CREATE INDEX IF NOT EXISTS idx_cyber_asset_inventory_parent ON cyber_asset_inventory(parent_asset_id)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_scans_assessment_id ON cyber_scans(assessment_id)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_scans_status ON cyber_scans(status)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_scans_created_at ON cyber_scans(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_scan_steps_scan_id ON cyber_scan_steps(scan_id)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_scan_steps_approval_id ON cyber_scan_steps(approval_id)",
+    "CREATE INDEX IF NOT EXISTS idx_cyber_scan_steps_status ON cyber_scan_steps(status)",
     "CREATE INDEX IF NOT EXISTS idx_local_projects_absolute_path ON local_projects(absolute_path)",
     "CREATE INDEX IF NOT EXISTS idx_local_projects_status ON local_projects(status)",
     "CREATE INDEX IF NOT EXISTS idx_local_projects_indexing_status ON local_projects(indexing_status)",
     "CREATE INDEX IF NOT EXISTS idx_local_projects_detected_tech ON local_projects(detected_tech)",
+    "CREATE INDEX IF NOT EXISTS idx_task_plans_status ON task_plans(status)",
+    "CREATE INDEX IF NOT EXISTS idx_task_plans_created_at ON task_plans(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_task_subtasks_plan_id ON task_subtasks(plan_id)",
+    "CREATE INDEX IF NOT EXISTS idx_task_subtasks_status ON task_subtasks(status)",
+    "CREATE INDEX IF NOT EXISTS idx_task_subtasks_approval_id ON task_subtasks(approval_id)",
+    "CREATE INDEX IF NOT EXISTS idx_task_execution_events_plan_id ON task_execution_events(plan_id)",
+    "CREATE INDEX IF NOT EXISTS idx_task_execution_events_created_at ON task_execution_events(created_at DESC)",
 ]
 
 # FTS5 virtual tables for search
@@ -717,6 +830,8 @@ SCHEMA_MIGRATIONS = [
     (8, "terminal_sessions_approvals"),
     (9, "cybersecurity_ecosystem"),
     (10, "local_projects"),
+    (11, "task_plans"),
+    (12, "cyber_scans"),
 ]
 
 INSERT_SCHEMA_VERSION = [
