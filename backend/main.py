@@ -8,6 +8,8 @@ The backend binds to the loopback interface only (127.0.0.1) and is never
 exposed to the LAN or the public internet.
 """
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -29,11 +31,27 @@ from app.api.runtime import router as runtime_router
 from app.api.search import router as search_router
 from app.api.skills import router as skills_router
 from app.api.settings import router as settings_router
+from app.api.system import router as system_router
+from app.api.terminal import router as terminal_router
 from app.api.tools import router as tools_router
 from app.api.visualizations import router as visualizations_router
 from app.core.config import settings
 from app.db.migrations import initialize_database
+from app.services import system_service, terminal_sessions
 from app.services.git_service import GitError
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Start local telemetry/terminal managers and clean up managed processes."""
+    system_service.sampler_started()
+    terminal_sessions.started()
+    try:
+        yield
+    finally:
+        terminal_sessions.shutdown()
+        system_service.shutdown()
+
 
 app = FastAPI(
     title="elevyn.log",
@@ -42,6 +60,7 @@ app = FastAPI(
     docs_url="/api/docs",
     redoc_url="/api/redoc",
     openapi_url="/api/openapi.json",
+    lifespan=lifespan,
 )
 
 # CORS: allow only the local frontend origin. No wildcard origins.
@@ -112,6 +131,12 @@ app.include_router(git_router, prefix="/api")
 
 # Advanced visualization data (read-only summaries of real local state)
 app.include_router(visualizations_router, prefix="/api")
+
+# Local system telemetry and scoped runtime controls (Dashboard Command Centre)
+app.include_router(system_router, prefix="/api")
+
+# Elevyn Integrated Terminal (PTY sessions, streaming, AI approval gateway)
+app.include_router(terminal_router, prefix="/api")
 
 # Backup and recovery
 app.include_router(backup_router, prefix="/api")

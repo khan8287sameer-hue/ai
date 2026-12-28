@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 CREATE_TABLES = [
     """
@@ -182,6 +182,63 @@ CREATE_TABLES = [
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS terminal_sessions (
+        id TEXT PRIMARY KEY,
+        shell TEXT NOT NULL CHECK (shell IN ('powershell', 'cmd')),
+        cwd TEXT NOT NULL,
+        workspace_root TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'running'
+            CHECK (status IN ('running', 'exited', 'closed', 'error')),
+        pid INTEGER,
+        exit_code INTEGER,
+        ended_reason TEXT NOT NULL DEFAULT '',
+        cols INTEGER NOT NULL DEFAULT 100,
+        rows INTEGER NOT NULL DEFAULT 28,
+        command_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        last_activity_at TEXT NOT NULL DEFAULT (datetime('now')),
+        closed_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS terminal_audit_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT,
+        approval_id INTEGER,
+        event_type TEXT NOT NULL,
+        actor TEXT NOT NULL DEFAULT 'user',
+        summary TEXT NOT NULL DEFAULT '',
+        metadata TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS terminal_approvals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT,
+        workspace_root TEXT NOT NULL,
+        shell TEXT NOT NULL DEFAULT 'powershell'
+            CHECK (shell IN ('powershell', 'cmd')),
+        command TEXT NOT NULL,
+        rationale TEXT NOT NULL DEFAULT '',
+        explanation TEXT,
+        risk_level TEXT NOT NULL DEFAULT 'medium'
+            CHECK (risk_level IN ('low', 'medium', 'high', 'critical')),
+        risk_reasons TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'approved', 'rejected', 'executed', 'failed', 'expired', 'cancelled')),
+        source TEXT NOT NULL DEFAULT 'ai',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        decided_at TEXT,
+        decided_by TEXT,
+        executed_at TEXT,
+        exit_code INTEGER,
+        output TEXT,
+        error TEXT,
+        decision_note TEXT
+    )
+    """,
 ]
 
 # Indexes for performance
@@ -210,6 +267,12 @@ CREATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_knowledge_documents_category ON knowledge_documents(category)",
     "CREATE INDEX IF NOT EXISTS idx_knowledge_documents_updated_at ON knowledge_documents(updated_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_git_repositories_updated_at ON git_repositories(updated_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_terminal_sessions_status ON terminal_sessions(status)",
+    "CREATE INDEX IF NOT EXISTS idx_terminal_sessions_created_at ON terminal_sessions(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_terminal_audit_session_id ON terminal_audit_events(session_id)",
+    "CREATE INDEX IF NOT EXISTS idx_terminal_audit_created_at ON terminal_audit_events(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_terminal_approvals_status ON terminal_approvals(status)",
+    "CREATE INDEX IF NOT EXISTS idx_terminal_approvals_created_at ON terminal_approvals(created_at DESC)",
 ]
 
 # FTS5 virtual tables for search
@@ -369,6 +432,7 @@ SCHEMA_MIGRATIONS = [
     (5, "knowledge_schema"),
     (6, "thinking_setting"),
     (7, "git_repositories"),
+    (8, "terminal_sessions_approvals"),
 ]
 
 INSERT_SCHEMA_VERSION = [

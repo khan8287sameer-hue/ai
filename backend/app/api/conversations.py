@@ -45,6 +45,13 @@ def _get_service() -> OllamaService:
 
 
 def _get_default_model() -> str:
+    """Active model from persisted settings (falls back to env default)."""
+    try:
+        stored = repositories.get_setting("default_model")
+        if stored and str(stored).strip():
+            return str(stored).strip()
+    except Exception:
+        pass
     return settings.DEFAULT_MODEL or "qwen3.5:4b"
 
 

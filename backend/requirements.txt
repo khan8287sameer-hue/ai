@@ -6,3 +6,5 @@ httpx
 python-dotenv
 pytest-asyncio
 python-multipart
+psutil
+pywinpty

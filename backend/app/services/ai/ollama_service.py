@@ -30,6 +30,19 @@ class OllamaModelNotFoundError(OllamaServiceError):
     """Raised when a requested model is not installed."""
 
 
+def get_active_model() -> str:
+    """Active model preference persisted in settings, with env fallback."""
+    try:
+        from app.db import repositories
+
+        stored = repositories.get_setting("default_model")
+        if stored and str(stored).strip():
+            return str(stored).strip()
+    except Exception:
+        pass
+    return settings.DEFAULT_MODEL
+
+
 class OllamaService:
     """Client for the local Ollama API.
 
@@ -118,7 +131,7 @@ class OllamaService:
 
             return ModelsListResponse(
                 models=models,
-                default_model=settings.DEFAULT_MODEL,
+                default_model=get_active_model(),
             )
         except httpx.ConnectError as exc:
             raise OllamaConnectionError(
@@ -162,7 +175,7 @@ class OllamaService:
         return RuntimeStatusResponse(
             ollama_connected=connected,
             ollama_url=self.base_url,
-            current_model=settings.DEFAULT_MODEL,
+            current_model=get_active_model(),
             active_models=active_models,
         )
 

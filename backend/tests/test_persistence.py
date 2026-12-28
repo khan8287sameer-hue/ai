@@ -64,7 +64,7 @@ def _chat_payload(request_id, content="Hi there", messages=None):
 # ---------------------------------------------------------------------------
 
 def test_schema_migrations_record_all_versions(isolated_db):
-    assert get_current_version() == 7
+    assert get_current_version() == 8
     assert run_migrations() == []
 
     conn = sqlite3.connect(isolated_db)
@@ -89,10 +89,14 @@ def test_schema_migrations_record_all_versions(isolated_db):
         (5, "knowledge_schema"),
         (6, "thinking_setting"),
         (7, "git_repositories"),
+        (8, "terminal_sessions_approvals"),
     ]
     assert "skills" in tables
     assert "knowledge_documents" in tables
     assert "git_repositories" in tables
+    assert "terminal_sessions" in tables
+    assert "terminal_audit_events" in tables
+    assert "terminal_approvals" in tables
     assert repositories.get_all_settings()["thinking_enabled"] == "false"
 
 
@@ -103,6 +107,9 @@ def test_upgrade_from_version_3_creates_skills_table(isolated_db):
         conn.execute("DROP TABLE skills")
         conn.execute("DROP TABLE knowledge_documents")
         conn.execute("DROP TABLE git_repositories")
+        conn.execute("DROP TABLE terminal_approvals")
+        conn.execute("DROP TABLE terminal_audit_events")
+        conn.execute("DROP TABLE terminal_sessions")
         conn.execute("DELETE FROM schema_migrations WHERE version >= 4")
         conn.execute(
             "DELETE FROM application_settings WHERE setting_key = 'thinking_enabled'"
@@ -118,8 +125,9 @@ def test_upgrade_from_version_3_creates_skills_table(isolated_db):
         (5, "knowledge_schema"),
         (6, "thinking_setting"),
         (7, "git_repositories"),
+        (8, "terminal_sessions_approvals"),
     ]
-    assert get_current_version() == 7
+    assert get_current_version() == 8
     assert repositories.get_all_settings()["thinking_enabled"] == "false"
 
     created = repositories.create_skill(

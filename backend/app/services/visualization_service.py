@@ -201,13 +201,25 @@ def _rows(conn, sql: str, params: Tuple[Any, ...] = ()) -> List[dict]:
 # Live collectors (runtime, Git, activity, timeline, heatmap)
 # ---------------------------------------------------------------------------
 
+def _active_model() -> str:
+    """Persisted active model preference (DB setting, env fallback)."""
+    try:
+        stored = repositories.get_setting("default_model")
+        if stored and str(stored).strip():
+            return str(stored).strip()
+    except Exception:
+        pass
+    return settings.DEFAULT_MODEL
+
+
 def _collect_runtime() -> Dict[str, Any]:
     """Read-only probe of the fixed local Ollama runtime."""
     base = settings.OLLAMA_BASE_URL.rstrip("/")
+    active_model = _active_model()
     result: Dict[str, Any] = {
         "ollama_connected": False,
         "ollama_url": base,
-        "current_model": settings.DEFAULT_MODEL,
+        "current_model": active_model,
         "active_models": [],
         "models": [],
     }
@@ -244,7 +256,7 @@ def _collect_runtime() -> Dict[str, Any]:
                 "running": name in running_names,
             }
         )
-    models.sort(key=lambda m: (m["name"] != settings.DEFAULT_MODEL, m["name"]))
+    models.sort(key=lambda m: (m["name"] != active_model, m["name"]))
     result.update(
         {
             "ollama_connected": True,
@@ -552,6 +564,18 @@ def get_overview(window: str = "7d", surface: Optional[Dict[str, Any]] = None) -
         FROM skills
         """
     ).fetchone()
+    model_usage_rows = _rows(
+        conn,
+        """
+        SELECT COALESCE(NULLIF(model, ''), 'unknown') AS model,
+               COUNT(*) AS messages,
+               COALESCE(SUM(CASE WHEN role = 'assistant' THEN 1 ELSE 0 END), 0) AS assistant_messages,
+               COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS errors
+        FROM messages
+        GROUP BY COALESCE(NULLIF(model, ''), 'unknown')
+        ORDER BY messages DESC, model ASC
+        """,
+    )
     streaming_row = conn.execute(
         "SELECT COUNT(*) AS c FROM messages WHERE status = 'streaming'"
     ).fetchone()
@@ -659,6 +683,11 @@ def get_overview(window: str = "7d", surface: Optional[Dict[str, Any]] = None) -
             "execution_engine": False,
         },
         "streaming_messages": int(streaming_row["c"]) if streaming_row else 0,
+        "model_usage": {
+            "models": model_usage_rows,
+            "tokens_recorded": False,
+            "token_note": "Prompt and completion token counts are not stored in message metadata.",
+        },
         "runtime": runtime,
         "git": git_summary,
         "settings": {

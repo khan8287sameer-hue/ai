@@ -30,6 +30,19 @@ class Settings(BaseSettings):
     GIT_REPOS_ROOT: str = "workspace/repos"
     GIT_DATA_DIR: str = "workspace/git"
 
+    # Integrated Terminal safety boundaries. Workspace roots are semicolon
+    # separated and resolved relative to the backend working directory. Every
+    # session and AI-approved command must run inside one of these roots.
+    TERMINAL_WORKSPACE_ROOTS: str = "workspace"
+    TERMINAL_MAX_SESSIONS: int = 6
+    TERMINAL_IDLE_TIMEOUT_SECONDS: int = 1800
+    TERMINAL_MAX_LIFETIME_SECONDS: int = 14400
+    TERMINAL_COMMAND_TIMEOUT_SECONDS: int = 30
+    TERMINAL_MAX_OUTPUT_BYTES: int = 262144
+    TERMINAL_INPUT_MAX_BYTES: int = 16384
+    TERMINAL_RING_BYTES: int = 262144
+    TERMINAL_MAX_PENDING_APPROVALS: int = 100
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",
