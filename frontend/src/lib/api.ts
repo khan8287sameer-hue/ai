@@ -238,7 +238,7 @@ async function readErrorBody(response: Response): Promise<unknown> {
   }
 }
 
-async function fetchJson<T>(
+export async function fetchJson<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {

@@ -17,6 +17,7 @@ import {
   MemoryStick,
   MessageCircle,
   PlugZap,
+  Radar,
   Settings as SettingsIcon,
   User,
   X,
@@ -30,6 +31,12 @@ import type { NavigationItem } from "@/types";
  */
 export const NAVIGATION_ITEMS: NavigationItem[] = [
   { id: "dashboard", label: "Dashboard", icon: "LayoutDashboard", href: "/" },
+  {
+    id: "intelligence",
+    label: "Intelligence",
+    icon: "Radar",
+    href: "/intelligence",
+  },
   { id: "chat", label: "AI Workspace", icon: "MessageCircle", href: "/chat" },
   { id: "projects", label: "Projects", icon: "FolderKanban", href: "/projects" },
   { id: "git", label: "Git", icon: "GitBranch", href: "/git" },
@@ -60,6 +67,7 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
 
 const ICON_MAP: Record<string, React.ElementType> = {
   LayoutDashboard,
+  Radar,
   Bot,
   FolderKanban,
   GitBranch,

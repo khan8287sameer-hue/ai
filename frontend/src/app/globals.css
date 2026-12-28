@@ -32,6 +32,18 @@
   --color-status-connected: #00ff88;
   --color-status-warning: #f59e0b;
 
+  /* Intelligence Center visualization palette */
+  --color-viz-green: #00ff88;
+  --color-viz-cyan: #22e4ff;
+  --color-viz-blue: #4f8cff;
+  --color-viz-purple: #a78bfa;
+  --color-viz-magenta: #ff4fd8;
+  --color-viz-orange: #ffb020;
+  --color-viz-red: #ff5c6c;
+  --color-viz-teal: #2dd4bf;
+  --color-viz-pink: #f472b6;
+  --color-viz-yellow: #facc15;
+
   /* Fonts (self-hosted via next/font, no external CDN) */
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -111,4 +123,129 @@ html {
 
 .bg-neon-dim {
   background-color: var(--color-neon-green-dim);
+}
+
+/* ---------------------------------------------------------------------------
+ * Intelligence Center — HUD surfaces
+ * Static textures only; motion is reserved for data-carrying particles that
+ * respect prefers-reduced-motion and offscreen pausing in JS.
+ * ------------------------------------------------------------------------- */
+
+.viz-panel {
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
+    0 18px 44px -28px rgba(0, 0, 0, 0.85);
+}
+
+.viz-hero {
+  background:
+    radial-gradient(
+      120% 140% at 0% 0%,
+      rgba(34, 228, 255, 0.08),
+      transparent 46%
+    ),
+    radial-gradient(
+      110% 130% at 100% 0%,
+      rgba(167, 139, 250, 0.09),
+      transparent 50%
+    ),
+    linear-gradient(180deg, rgba(11, 16, 24, 0.96) 0%, rgba(5, 8, 13, 0.98) 100%);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.05) inset,
+    0 24px 60px -32px rgba(0, 0, 0, 0.9);
+}
+
+.viz-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(120% 100% at 50% 0%, black 20%, transparent 78%);
+  -webkit-mask-image: radial-gradient(
+    120% 100% at 50% 0%,
+    black 20%,
+    transparent 78%
+  );
+  opacity: 0.55;
+}
+
+.viz-scanlines::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.018) 0px,
+    rgba(255, 255, 255, 0.018) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  mix-blend-mode: soft-light;
+  opacity: 0.5;
+}
+
+/* Thin dark scrollbars inside visualization inspectors */
+.viz-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+
+.viz-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.viz-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.viz-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.26);
+  border-radius: 999px;
+}
+
+.viz-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 228, 255, 0.45);
+}
+
+/* Threat timeline range slider */
+.viz-range {
+  accent-color: #22e4ff;
+}
+
+.viz-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #22e4ff;
+  border: 2px solid #041018;
+  box-shadow: 0 0 0 3px rgba(34, 228, 255, 0.18);
+  cursor: pointer;
+}
+
+.viz-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #22e4ff;
+  border: 2px solid #041018;
+  box-shadow: 0 0 0 3px rgba(34, 228, 255, 0.18);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .viz-scanlines::after {
+    display: none;
+  }
 }

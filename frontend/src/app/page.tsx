@@ -3,6 +3,7 @@
 import { PageWrapper, ContentArea } from "@/components/layout/page-wrapper";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
+import { CommandDeck } from "@/components/dashboard/command-deck";
 import { SystemOverview } from "@/components/dashboard/system-overview";
 import { RecentActivity } from "@/components/dashboard/recent-activity";
 import { QuickActions } from "@/components/dashboard/quick-actions";
@@ -90,6 +91,7 @@ export default function HomePage() {
         />
         <PageWrapper className="min-h-0 flex-1">
           <ContentArea className="space-y-6">
+            <CommandDeck />
             <SystemOverview runtimeStatus={runtimeStatus} />
             <QuickActions />
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
