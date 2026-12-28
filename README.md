@@ -1,6 +1,6 @@
 # elevyn.log
 
-Local-first AI platform with Ollama runtime integration (Phase 3).
+Local-first AI platform with Ollama runtime integration .
 
 ## Technology stack
 
