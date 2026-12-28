@@ -47,6 +47,7 @@ export function PageShell({
       <div
         className={cn(
           "relative flex h-screen min-w-0 flex-1 flex-col overflow-hidden",
+          isCollapsed ? "md:ml-16" : "md:ml-64",
           className
         )}
       >
