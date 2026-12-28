@@ -30,6 +30,7 @@ from app.api.search import router as search_router
 from app.api.skills import router as skills_router
 from app.api.settings import router as settings_router
 from app.api.tools import router as tools_router
+from app.api.visualizations import router as visualizations_router
 from app.core.config import settings
 from app.db.migrations import initialize_database
 from app.services.git_service import GitError
@@ -108,6 +109,9 @@ app.include_router(activity_router, prefix="/api")
 
 # Git workspace (repositories, branches, commits, GitHub sync)
 app.include_router(git_router, prefix="/api")
+
+# Advanced visualization data (read-only summaries of real local state)
+app.include_router(visualizations_router, prefix="/api")
 
 # Backup and recovery
 app.include_router(backup_router, prefix="/api")
