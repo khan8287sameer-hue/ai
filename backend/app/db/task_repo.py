@@ -167,6 +167,7 @@ def _subtask_from_row(row: Any) -> Optional[Dict[str, Any]]:
         return None
     data = {key: row[key] for key in row.keys()}
     data["dependencies"] = _parse_json(data.get("dependencies"), [])
+    data["requires_approval"] = bool(data.get("requires_approval"))
     return data
 
 
@@ -202,7 +203,7 @@ def create_task_subtask(
     subtask_id = "sub-" + uuid.uuid4().hex[:12]
     now = utc_now_iso()
     with transaction() as conn:
-        cursor = conn.execute(
+        conn.execute(
             """
             INSERT INTO task_subtasks
                 (id, plan_id, title, description, shell_command, tool, shell, cwd,
@@ -230,7 +231,6 @@ def create_task_subtask(
                 now,
             ),
         )
-        subtask_id = cursor.lastrowid
         row = conn.execute(
             "SELECT * FROM task_subtasks WHERE id = ?", (subtask_id,)
         ).fetchone()
