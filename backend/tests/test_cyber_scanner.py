@@ -112,6 +112,15 @@ def fake_approvals(monkeypatch):
     def fake_cancel(approval_id: int, reason: str = "") -> Dict[str, Any]:
         cancelled.append(approval_id)
         conn = get_connection()
+        row = conn.execute(
+            "SELECT status FROM terminal_approvals WHERE id = ?", (approval_id,)
+        ).fetchone()
+        if row is None or row["status"] not in ("pending", "approved"):
+            raise TerminalError(
+                f"Approval #{approval_id} cannot be cancelled (status: {row['status'] if row else 'missing'}).",
+                409,
+                "approval_not_cancellable",
+            )
         conn.execute(
             "UPDATE terminal_approvals SET status = 'cancelled', decision_note = ? WHERE id = ?",
             (reason, approval_id),
@@ -146,19 +155,16 @@ def tool_availability(monkeypatch):
 
 
 def _insert_approval(approval_id: int, status: str, output: str = "") -> None:
-    """Insert a terminal approval row directly (bypasses the gateway)."""
+    """Mark an existing terminal approval as decided/executed."""
     conn = get_connection()
     conn.execute(
         """
-        INSERT OR REPLACE INTO terminal_approvals
-        (id, workspace_root, shell, command, rationale, risk_level,
-         risk_reasons, status, source, created_at, executed_at, exit_code,
-         output, error)
-        VALUES (?, 'workspace', 'cmd', 'whoami', 'rationale', 'low',
-                '[]', ?, 'manual', datetime('now'), datetime('now'), 0, ?,
-                NULL)
+        UPDATE terminal_approvals
+        SET status = ?, output = ?, executed_at = datetime('now'),
+            exit_code = 0
+        WHERE id = ?
         """,
-        (approval_id, status, output),
+        (status, output, approval_id),
     )
     conn.commit()
 

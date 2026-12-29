@@ -49,7 +49,7 @@ SUPPORTED_TOOLS = ("whoami", "ipconfig", "netstat", "nmap", "curl")
 DEFAULT_TOOLS = list(SUPPORTED_TOOLS)
 
 # Approval outcomes that are terminal (no further decision expected).
-_TERMINAL_STATUSES = ("executed", "failed", "cancelled", "rejected")
+_TERMINAL_STATUSES = ("executed", "failed", "cancelled", "rejected", "expired")
 
 # Approval statuses that leave a scan "in flight".
 _IN_FLIGHT_STATUSES = ("pending", "approved")
@@ -319,10 +319,12 @@ class CyberScanner:
             scan = repositories.get_cyber_scan(scan_id)
             if scan is None:
                 return None
-            steps = repositories.list_cyber_scan_steps(scan_id)
+            # Sync from live approval records first so an approval that was
+            # already executed/rejected is not overwritten as cancelled.
+            steps = self._fetch_steps_with_approvals(scan_id)
             for step in steps:
-                approval_id = step.get("approval_id")
-                step_status = step.get("status")
+                approval_id = step.approval_id
+                step_status = step.status
                 if approval_id is None or step_status in _TERMINAL_STATUSES:
                     continue
                 try:
