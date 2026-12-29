@@ -45,6 +45,37 @@ def fake_approvals(monkeypatch):
     cancelled: list[int] = []
     counter = {"n": 0}
 
+    def _persist(
+        aid: int,
+        command: str,
+        rationale: str,
+        shell: Optional[str],
+        workspace_root: Optional[str],
+        source: str,
+        status: str = "pending",
+    ) -> None:
+        conn = get_connection()
+        conn.execute(
+            """
+            INSERT INTO terminal_approvals
+            (id, workspace_root, shell, command, rationale, risk_level,
+             risk_reasons, status, source, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+            """,
+            (
+                aid,
+                workspace_root or "workspace",
+                shell or "cmd",
+                command,
+                rationale,
+                "medium",
+                "[]",
+                status,
+                source,
+            ),
+        )
+        conn.commit()
+
     def fake_create(
         *,
         command: str,
@@ -57,6 +88,7 @@ def fake_approvals(monkeypatch):
     ) -> Dict[str, Any]:
         counter["n"] += 1
         aid = counter["n"]
+        _persist(aid, command, rationale, shell, workspace_root, source)
         record = {
             "id": aid,
             "status": "pending",
@@ -79,6 +111,12 @@ def fake_approvals(monkeypatch):
 
     def fake_cancel(approval_id: int, reason: str = "") -> Dict[str, Any]:
         cancelled.append(approval_id)
+        conn = get_connection()
+        conn.execute(
+            "UPDATE terminal_approvals SET status = 'cancelled', decision_note = ? WHERE id = ?",
+            (reason, approval_id),
+        )
+        conn.commit()
         record = created.get(approval_id)
         if record is not None:
             record["status"] = "cancelled"
@@ -112,7 +150,7 @@ def _insert_approval(approval_id: int, status: str, output: str = "") -> None:
     conn = get_connection()
     conn.execute(
         """
-        INSERT INTO terminal_approvals
+        INSERT OR REPLACE INTO terminal_approvals
         (id, workspace_root, shell, command, rationale, risk_level,
          risk_reasons, status, source, created_at, executed_at, exit_code,
          output, error)

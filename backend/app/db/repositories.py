@@ -3223,7 +3223,9 @@ def create_cyber_scan(
         row = conn.execute(
             "SELECT * FROM cyber_scans WHERE id = ?", (scan_id,)
         ).fetchone()
-        return _row_to_dict(row)
+        result = _row_to_dict(row)
+        _parse_json_field(result, "tools", [])
+        return result
 
 
 def get_cyber_scan(scan_id: str) -> Optional[dict]:

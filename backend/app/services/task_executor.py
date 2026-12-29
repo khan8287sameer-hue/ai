@@ -19,7 +19,6 @@ import logging
 import threading
 from typing import Any, Dict, List, Optional
 
-from app.core.config import settings
 from app.db import task_repo
 from app.services import terminal_approvals, terminal_sessions
 from app.services.cyber_permission import (
@@ -29,7 +28,6 @@ from app.services.cyber_permission import (
 )
 from app.services.terminal_policy import (
     TerminalError,
-    classify_command,
     redact_secrets,
     utc_now_iso,
 )
@@ -74,7 +72,7 @@ class TaskExecutor:
                     "plan_not_executable",
                 )
             subtasks = task_repo.list_task_subtasks(plan_id)
-            task_repo.update_task_plan(plan_id, status="running")
+            task_repo.update_task_plan(plan_id, status="approved")
             self._record_event(
                 plan_id,
                 "plan_started",
@@ -125,7 +123,7 @@ class TaskExecutor:
             elif failed:
                 task_repo.update_task_plan(plan_id, status="failed")
             else:
-                task_repo.update_task_plan(plan_id, status="completed")
+                task_repo.update_task_plan(plan_id, status="executed")
             self._record_event(
                 plan_id,
                 "plan_completed",

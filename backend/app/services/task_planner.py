@@ -285,7 +285,7 @@ def _aggregate_status(subtasks: List[Dict[str, Any]]) -> str:
     if all(s == "cancelled" for s in statuses):
         return "cancelled"
     if all(s in ("completed", "skipped") for s in statuses):
-        return "completed"
+        return "executed"
     if "failed" in statuses:
         return "failed"
     if "running" in statuses or "approved" in statuses:

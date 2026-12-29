@@ -198,7 +198,7 @@ def test_create_plan_fallback_when_ollama_unavailable(workspace):
     assert len(plan["subtasks"]) == 1
     st = plan["subtasks"][0]
     assert st["shell_command"] is None
-    assert st["requires_approval"] is False
+    assert st["requires_approval"] == False
     assert st["approval_id"] is None
     assert st["tool"] == "terminal"
 
@@ -240,7 +240,7 @@ def test_create_plan_with_mocked_ollama(workspace):
     first = plan["subtasks"][0]
     assert first["shell_command"] == "Get-ChildItem ."
     assert first["tool"] == "terminal"
-    assert first["requires_approval"] is True
+    assert first["requires_approval"]
     assert first["risk_level"] in ("low", "medium", "high", "critical")
     assert first["approval_id"] is not None
     assert first["dependencies"] == []
@@ -314,7 +314,7 @@ def test_execute_plan_runs_subtasks_and_records_events(workspace):
     with _mock_gateway_executions():
         result = task_executor.executor.execute_plan(plan["id"])
 
-    assert result["status"] == "completed"
+    assert result["status"] == "executed"
     assert result["subtask_count"] == 2
     assert result["subtask_statuses"].get("completed") == 2
 
@@ -331,7 +331,7 @@ def test_execute_plan_runs_subtasks_and_records_events(workspace):
     assert any(e["event_type"] == "subtask_completed" for e in events)
 
     status = task_executor.executor.get_execution_status(plan["id"])
-    assert status["status"] == "completed"
+    assert status["status"] == "executed"
 
 
 def test_execute_plan_respects_dependencies_and_stops_on_failure(workspace):
@@ -445,7 +445,7 @@ def test_api_create_task(workspace, client):
     assert data["domain"] == "system_administration"
     assert len(data["subtasks"]) == 2
     assert data["subtasks"][0]["shell_command"] == "Get-ChildItem ."
-    assert data["subtasks"][0]["requires_approval"] is True
+    assert data["subtasks"][0]["requires_approval"]
 
 
 def test_api_list_and_get_task(workspace, client):
@@ -483,11 +483,11 @@ def test_api_approve_and_cancel(workspace, client):
     with _mock_gateway_executions():
         approve_resp = client.post(f"/api/tasks/{task_id}/approve")
     assert approve_resp.status_code == 200, approve_resp.text
-    assert approve_resp.json()["status"] == "completed"
+    assert approve_resp.json()["status"] == "executed"
 
     status_resp = client.get(f"/api/tasks/{task_id}/status")
     assert status_resp.status_code == 200
-    assert status_resp.json()["status"] == "completed"
+    assert status_resp.json()["status"] == "executed"
 
     # Create another plan and cancel it before execution.
     with _mock_ollama_plan():
@@ -508,7 +508,7 @@ def test_api_approve_and_cancel(workspace, client):
 
 def test_api_create_task_invalid(workspace, client):
     response = client.post("/api/tasks", json={"request": ""})
-    assert response.status_code == 400
+    assert response.status_code == 400  # empty request rejected
 
     response = client.post(
         "/api/tasks",

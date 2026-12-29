@@ -138,7 +138,7 @@ def _rationale(tool: str) -> str:
     )
 
 
-def _compute_scan_status(steps: List[ScanStep]) -> str:
+def _compute_scan_status(steps: List["ScanStep"]) -> str:
     """Derive a scan's overall status from its steps' approval statuses."""
     if not steps:
         return "pending"
@@ -152,6 +152,23 @@ def _compute_scan_status(steps: List[ScanStep]) -> str:
     if any(s.status == "failed" for s in steps):
         return "failed"
     return "completed"
+
+
+@dataclass
+class ScanStep:
+    """In-memory representation of one scan step before/after approval."""
+
+    step_id: Optional[int]
+    scan_id: str
+    tool: str
+    command: str
+    approval_id: Optional[int]
+    status: str
+    tool_available: bool
+    exit_code: Optional[int] = None
+    output: Optional[str] = None
+    error_output: Optional[str] = None
+    execution_time_ms: Optional[int] = None
 
 
 class CyberScanner:

@@ -535,7 +535,7 @@ CREATE_TABLES = [
         description TEXT DEFAULT '',
         request TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'pending'
-            CHECK (status IN ('pending', 'approved', 'rejected', 'executed', 'failed', 'cancelled', 'partial')),
+            CHECK (status IN ('pending', 'approved', 'rejected', 'executed', 'failed', 'cancelled', 'partial', 'running', 'completed')),
         source TEXT NOT NULL DEFAULT 'ai'
             CHECK (source IN ('ai', 'manual')),
         subtasks TEXT NOT NULL DEFAULT '[]',

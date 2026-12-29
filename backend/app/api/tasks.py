@@ -39,7 +39,7 @@ def _raise(exc: TerminalError) -> None:
 # ---------------------------------------------------------------------------
 
 class TaskCreate(BaseModel):
-    request: str = Field(..., min_length=1, max_length=2000)
+    request: str = Field(..., max_length=2000)
     shell: Optional[str] = Field(None, max_length=20)
     cwd: Optional[str] = Field(None, max_length=1024)
     source: str = Field("ai", max_length=20)
