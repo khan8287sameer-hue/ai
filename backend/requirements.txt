@@ -7,4 +7,4 @@ python-dotenv
 pytest-asyncio
 python-multipart
 psutil
-pywinpty
+pywinpty; sys_platform == "win32"

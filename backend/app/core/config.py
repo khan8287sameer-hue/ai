@@ -44,7 +44,10 @@ class Settings(BaseSettings):
     TERMINAL_MAX_PENDING_APPROVALS: int = 100
 
     model_config = {
-        "env_file": ".env",
+        # Read backend/.env (when running from the backend folder) and the
+        # repository-root .env created by setup-elevyn.ps1. Later files take
+        # precedence, so root .env overrides backend/.env if both exist.
+        "env_file": (".env", "../.env"),
         "env_file_encoding": "utf-8",
         "extra": "ignore",
     }

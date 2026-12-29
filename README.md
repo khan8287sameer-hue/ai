@@ -1,133 +1,194 @@
 # elevyn.log
 
-Local-first AI platform with Ollama runtime integration .
+A local-first AI + Cybersecurity OS that runs entirely on your own machine.
+Chat with local models through [Ollama](https://ollama.com), plan and execute
+development tasks through a human approval gateway, manage local projects and
+files, and run authorized local security assessments with real tool detection.
 
-## Technology stack
+No telemetry, no cloud dependency, no external CDNs — your data stays in the
+project directory.
 
-**Frontend**
-- Next.js (App Router), React, TypeScript, Tailwind CSS, ESLint
+## Features
 
-**Backend**
-- Python 3.12, FastAPI, Pydantic, Uvicorn, HTTPX, python-dotenv, pydantic-settings
+- **Local AI workspace** — conversations, streaming chat, model management and
+  runtime status via local Ollama (`qwen3.5:4b` by default).
+- **AI task orchestration** — natural-language requests become ordered subtasks;
+  any shell command requires explicit human approval before execution.
+- **Integrated terminal** — real Windows ConPTY sessions (PowerShell / CMD) with
+  command classification, secret redaction, workspace-root containment and a
+  one-shot approval gateway. The browser never executes shell commands.
+- **Cybersecurity workspace** — real tool detection on the host, skills library,
+  assessments, findings, asset inventory, threat intel, and loopback-only
+  diagnostic scans (`whoami`, `ipconfig`, `netstat`, `nmap -sn`, `curl -I`)
+  gated by the same approval queue.
+- **Local project management** — register local folders with a native Windows
+  folder picker, inspect files, and use detected stacks/commands.
+- **Git integration** — repository status, history, diffs and managed clones.
+- **Dashboards & intelligence** — live system telemetry and visualizations built
+  from real local data with honest empty/error states.
+- **Persistent local storage** — SQLite database, backup and restore, activity
+  log, memory, knowledge and settings.
 
-**Database**
-- SQLite (persistent, file-based, local-only)
+## Architecture
 
-**AI runtime**
-- Ollama (local, integrated)
+One repository, one local product, two local runtimes:
 
-## Prerequisites
+| Folder | Stack | Role | Address |
+|---|---|---|---|
+| `frontend/` | Next.js 16, React 19, TypeScript, Tailwind CSS | User interface | `http://localhost:3000` |
+| `backend/` | Python 3.12, FastAPI, SQLite, Uvicorn | Local API, database, Ollama client, PTY/approval gateway, local tools | `http://127.0.0.1:8000` |
 
-- Node.js 20+ and npm
-- Python 3.12 (for the backend)
-- Git
-- Ollama (for AI chat functionality)
+Both services bind to loopback only. The backend must run on your machine
+because it uses local SQLite, local Ollama, native Windows dialogs, ConPTY
+terminals and locally installed tools. **Vercel / cloud hosting is not
+supported for the backend**; run everything locally with the launcher below.
 
-## Installation
+## Requirements
 
-```bash
-# 1. Clone / open the project root
-cd C:\Users\Lenovo\elevyn.log
+- **Windows 10/11** (full functionality; terminal sessions use Windows ConPTY)
+- **Python 3.11+** — 3.12 recommended
+- **Node.js 20+** with npm
+- **Git**
+- **Ollama** (optional for startup; required for AI chat/models) —
+  install from <https://ollama.com>
 
-# 2. Frontend
-cd frontend
-npm install
-cd ..
+> Linux/macOS: the frontend and parts of the API may run, but Windows-only
+> terminal sessions, native folder picker fallback and Windows cyber tools are
+> not supported. Treat non-Windows as experimental/unsupported for now.
 
-# 3. Backend (create virtual environment and install dependencies)
-cd backend
-python -m venv .venv
-# Activate (Windows PowerShell):
-.venv\Scripts\Activate.ps1
-# Activate (Windows cmd):
-.venv\Scripts\activate.bat
-pip install -r requirements.txt
-cd ..
+## Quick start
+
+### Option A — clone and run (one command)
+
+```powershell
+git clone https://github.com/khan8287sameer-hue/ai.git elevyn.log
+cd elevyn.log
+.\start-elevyn.ps1
 ```
 
-## Ollama Setup
+On a fresh clone, `start-elevyn.ps1` automatically runs
+`setup-elevyn.ps1`, which checks prerequisites, creates `backend\.venv`,
+installs Python and npm dependencies, and creates `.env` from `.env.example`.
+It then starts the backend and frontend, waits until both are ready, and opens
+`http://localhost:3000`.
 
-Install Ollama from https://ollama.com, then pull a model:
+If PowerShell blocks the script, run:
 
-```bash
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start-elevyn.ps1
+```
+
+or use `start-elevyn.cmd` (double-click friendly).
+
+### Option B — explicit setup, then start
+
+```powershell
+.\setup-elevyn.ps1
+.\start-elevyn.ps1
+```
+
+`setup-elevyn.ps1` supports `-CheckOnly` to only verify prerequisites, and
+`-PullModel` to pull the Ollama model if Ollama is running:
+
+```powershell
+.\setup-elevyn.ps1 -CheckOnly
+.\setup-elevyn.ps1 -PullModel
+```
+
+### Enable AI features (Ollama)
+
+```powershell
+ollama serve
 ollama pull qwen3.5:4b
 ```
 
-Verify Ollama is running:
+Ollama is optional at startup: without it, AI chat and model endpoints report
+unavailable while the rest of the app still works. The backend does not
+auto-download models.
 
-```bash
-Invoke-WebRequest -Uri "http://127.0.0.1:11434/api/tags" -UseBasicParsing | Select-Object -ExpandProperty Content
+### Launcher options
+
+```powershell
+.\start-elevyn.ps1 -Prod -NoBrowser
+.\start-elevyn.ps1 -BackendPort 8000 -FrontendPort 3000
 ```
 
-## Startup
+| Option | Meaning |
+|---|---|
+| `-Prod` | Build the frontend and run `next start` instead of `next dev` |
+| `-NoBrowser` | Do not open the browser automatically |
+| `-BackendPort`, `-FrontendPort` | Override loopback ports |
+| `-SkipSetup` | Fail instead of auto-running setup when dependencies are missing |
 
-Terminal A — Ollama (must be running before backend):
+Logs are written to `logs/` (`backend.out.log`, `backend.err.log`,
+`frontend.out.log`, `frontend.err.log`). Press `Ctrl+C` to stop both processes.
+See [docs/SINGLE_COMMAND_STARTUP.md](docs/SINGLE_COMMAND_STARTUP.md) for details
+and troubleshooting.
 
-```bash
-ollama serve
-```
+## Local URLs
 
-Terminal B — backend:
+- App: <http://localhost:3000>
+- Backend health: <http://127.0.0.1:8000/api/health>
+- API docs (Swagger): <http://127.0.0.1:8000/docs>
 
-```bash
-cd C:\Users\Lenovo\elevyn.log\backend
-.venv\Scripts\Activate.ps1        # Windows PowerShell
-# or: .venv\Scripts\activate.bat  # Windows cmd
-uvicorn main:app --host 127.0.0.1 --port 8000
-```
+## Your data & privacy
 
-Terminal C — frontend:
-
-```bash
-cd C:\Users\Lenovo\elevyn.log\frontend
-npm run dev
-```
-
-Then open http://localhost:3000 and verify:
-
-- http://127.0.0.1:8000/api/health
-- http://127.0.0.1:8000/api/runtime/status
-- http://127.0.0.1:8000/api/models
-- http://127.0.0.1:8000/api/conversations
-- http://127.0.0.1:8000/api/projects
-
-## Testing
-
-Frontend:
-
-```bash
-cd frontend
-npm run lint
-npm run build
-```
-
-Backend:
-
-```bash
-cd backend
-.venv\Scripts\Activate.ps1
-pip install pytest
-pytest
-```
-
-## Roadmap
-
-- Phase 0: project foundation, config, security baseline, health endpoint,
-  local-only binding, CI-ready skeleton.
-- Phase 1: frontend shell (dashboard, AI Workspace UI, navigation, placeholders).
-- Phase 2: Ollama AI runtime integration — model discovery,
-  streaming chat, runtime status, cancellation.
-- Phase 3 (this release): persistent AI workspace — SQLite database,
-  conversation persistence, project management, project files,
-  generation settings, memory system, search, backup and recovery.
-- Phase 4+: advanced AI workspace, model management, agents,
-  controlled tool execution, skills and knowledge system,
-  cybersecurity workspace, activity logs, settings center,
-  UI/UX polish, security audit, final QA and release.
+- Runtime data lives in `data/`, `workspace/`, and `logs/` inside the project
+  directory; these are git-ignored.
+- `.env` is git-ignored; only `.env.example` (no secrets) is committed.
+- No analytics, no telemetry, no phone-home, no external CDNs or fonts.
+- Backend and frontend communicate only over localhost.
 
 ## Security
 
-See docs/SECURITY.md. The backend binds to 127.0.0.1 only; no LAN or public
-exposure, no arbitrary shell execution, no external CDNs/scripts/fonts. Ollama
-base URL is fixed to localhost:11434 server-side — no SSRF vector. All user
-data stays in the project directory under data/, workspace/, and logs/.
+elevyn.log provides real local terminal and security tooling. By using it you
+agree to use it only on systems and networks you own or are explicitly
+authorized to test. Key controls:
+
+- Every shell command from AI/tasks/scans passes through the human approval
+  gateway; nothing executes automatically.
+- Commands are restricted to approved workspace roots, with a stripped child
+  environment, bounded output/timeouts and secret redaction.
+- Cyber scans are restricted to loopback targets and read-only diagnostic
+  commands; no exploitation, credential theft, persistence or exfiltration.
+- There is **no OS-level sandbox**: terminal processes run with your user
+  token. Textual policy checks are defence-in-depth only.
+
+Read [docs/SECURITY.md](docs/SECURITY.md) for the security model and
+[SECURITY.md](SECURITY.md) for vulnerability reporting. Never expose the
+backend to a network or the public internet.
+
+## Development
+
+Backend tests (from `backend\`, using the virtual environment):
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Frontend checks (from `frontend\`):
+
+```powershell
+cd frontend
+npm run lint
+node --max-old-space-size=4096 node_modules/typescript/bin/tsc --noEmit
+npm run build
+```
+
+Manual three-terminal startup and troubleshooting are documented in
+[docs/SINGLE_COMMAND_STARTUP.md](docs/SINGLE_COMMAND_STARTUP.md). Architecture
+and phase documentation lives in [`docs/`](docs/), including
+[MASTER_ARCHITECTURE.md](docs/MASTER_ARCHITECTURE.md),
+[MASTER_SECURITY_MODEL.md](docs/MASTER_SECURITY_MODEL.md) and
+[MASTER_IMPLEMENTATION_STATUS.md](docs/MASTER_IMPLEMENTATION_STATUS.md).
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) first. Security-sensitive changes must
+preserve the local-first, approval-gated design.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

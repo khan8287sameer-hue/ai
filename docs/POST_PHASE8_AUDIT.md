@@ -335,12 +335,12 @@ Implement an agent orchestration engine that:
 ollama serve
 
 # Terminal B — Backend
-cd C:\Users\Lenovo\elevyn.log\backend
+cd C:\path\to\elevyn.log\backend
 .venv\Scripts\Activate.ps1
 uvicorn main:app --host 127.0.0.1 --port 8000
 
 # Terminal C — Frontend
-cd C:\Users\Lenovo\elevyn.log\frontend
+cd C:\path\to\elevyn.log\frontend
 npm run dev
 ```
 

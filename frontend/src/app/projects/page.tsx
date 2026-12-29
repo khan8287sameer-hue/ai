@@ -78,7 +78,7 @@ export default function ProjectsPage() {
   const [folderPickerOpen, setFolderPickerOpen] = useState(false);
 
   // Handle new project created from folder picker
-  const handleProjectCreated = (project: any) => {
+  const handleProjectCreated = () => {
     setDialogOpen(false);
     setFolderPickerOpen(false);
   };

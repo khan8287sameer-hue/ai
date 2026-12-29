@@ -1,0 +1,12 @@
+{
+  "name": "elevyn-log",
+  "version": "0.1.0",
+  "private": true,
+  "description": "elevyn.log local-first AI + Cybersecurity OS - single-command launcher",
+  "scripts": {
+    "setup": "powershell -NoProfile -ExecutionPolicy Bypass -File ./setup-elevyn.ps1",
+    "start": "powershell -NoProfile -ExecutionPolicy Bypass -File ./start-elevyn.ps1",
+    "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File ./start-elevyn.ps1",
+    "start:prod": "powershell -NoProfile -ExecutionPolicy Bypass -File ./start-elevyn.ps1 -Prod"
+  }
+}

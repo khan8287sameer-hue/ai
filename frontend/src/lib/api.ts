@@ -1772,11 +1772,6 @@ export interface LocalProjectListResponse {
   total: number;
 }
 
-export interface LocalProjectListResponse {
-  projects: LocalProject[];
-  total: number;
-}
-
 export interface LocalProjectCreate {
   name: string;
   absolute_path: string;
@@ -1806,6 +1801,13 @@ export interface LocalProjectUpdate {
   status?: string;
 }
 
+export interface GitInfo {
+  is_repo?: boolean;
+  branch?: string;
+  status?: string;
+  changed_files?: number;
+}
+
 export interface PathValidationResponse {
   valid: boolean;
   canonical_path: string;
@@ -1815,7 +1817,7 @@ export interface PathValidationResponse {
   warnings: string[];
   errors: string[];
   detected_tech: string[];
-  git_info: any;
+  git_info: GitInfo;
   package_manager: string;
   source_dirs: string[];
   build_commands: string[];

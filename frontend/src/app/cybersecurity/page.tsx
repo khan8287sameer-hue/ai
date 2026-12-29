@@ -22,6 +22,7 @@ import {
   ShieldAlert,
   Terminal,
   Wrench,
+  type LucideIcon,
 } from "lucide-react";
 
 // ---- Cybersecurity API types (inline until lib/cyber-api.ts is built) ----
@@ -189,8 +190,6 @@ export default function CybersecurityPage() {
   const [activeTab, setActiveTab] = useState("overview");
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
       const [t, a, f, as, ti] = await Promise.allSettled([
         fetchCyberTools(),
@@ -204,6 +203,15 @@ export default function CybersecurityPage() {
       if (f.status === "fulfilled") setFindings(f.value);
       if (as.status === "fulfilled") setAssets(as.value);
       if (ti.status === "fulfilled") setThreatIntel(ti.value);
+      if (
+        t.status === "rejected" &&
+        a.status === "rejected" &&
+        f.status === "rejected" &&
+        as.status === "rejected" &&
+        ti.status === "rejected"
+      ) {
+        setError("Failed to load cybersecurity data");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load cybersecurity data");
     } finally {
@@ -212,8 +220,16 @@ export default function CybersecurityPage() {
   }, []);
 
   useEffect(() => {
+    // Initial fetch: state updates happen only after async responses resolve.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadAll();
   }, [loadAll]);
+
+  const handleRefresh = () => {
+    setLoading(true);
+    setError(null);
+    void loadAll();
+  };
 
   const criticalCount = findings.filter((f) => f.risk_level === "critical").length;
   const highCount = findings.filter((f) => f.risk_level === "high").length;
@@ -231,7 +247,7 @@ export default function CybersecurityPage() {
         <div className="flex items-center justify-between mb-4">
           <button
             type="button"
-            onClick={() => void loadAll()}
+            onClick={handleRefresh}
             disabled={loading}
             className="flex items-center gap-2 rounded-lg border border-border bg-black-deep px-3 py-2 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:opacity-50 transition-colors"
           >
@@ -281,17 +297,19 @@ export default function CybersecurityPage() {
 
         {/* Tab navigation */}
         <div className="flex gap-1 overflow-x-auto scrollbar-hide sm:no-overflow mb-6">
-          {[
-            { id: "overview", label: "Overview", icon: Activity },
-            { id: "tools", label: "Tool Registry", icon: Wrench },
-            { id: "skills", label: "Skills Library", icon: Bot },
-            { id: "assessments", label: "Assessments", icon: Radar },
-            { id: "findings", label: "Findings", icon: ShieldAlert },
-            { id: "assets", label: "Asset Inventory", icon: Save },
-            { id: "threat-intel", label: "Threat Intel", icon: Save },
-          ].map((tab) => {
+          {(
+            [
+              { id: "overview", label: "Overview", icon: Activity },
+              { id: "tools", label: "Tool Registry", icon: Wrench },
+              { id: "skills", label: "Skills Library", icon: Bot },
+              { id: "assessments", label: "Assessments", icon: Radar },
+              { id: "findings", label: "Findings", icon: ShieldAlert },
+              { id: "assets", label: "Asset Inventory", icon: Save },
+              { id: "threat-intel", label: "Threat Intel", icon: Save },
+            ] as { id: string; label: string; icon: LucideIcon }[]
+          ).map((tab) => {
             const active = activeTab === tab.id;
-            const Icon = tab.icon as any;
+            const Icon = tab.icon;
             return (
               <button
                 key={tab.id}

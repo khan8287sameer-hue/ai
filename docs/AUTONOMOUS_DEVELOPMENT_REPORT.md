@@ -2,7 +2,7 @@
 
 ## Initial Project State
 
-**Starting point:** elevyn.log at `C:\Users\Lenovo\elevyn.log`  
+**Starting point:** elevyn.log at `C:\path\to\elevyn.log`  
 **Initial commit:** `5f821a9` (chore(phase0): project foundation)  
 **Initial state:** Empty project directory with Phase 0 foundation committed — FastAPI backend with health endpoint, Next.js frontend skeleton, project structure, .gitignore, .env.example, docs (README, ARCHITECTURE, SECURITY).
 
@@ -312,14 +312,14 @@ ollama serve
 
 **Terminal B — Backend:**
 ```bash
-cd C:\Users\Lenovo\elevyn.log\backend
+cd C:\path\to\elevyn.log\backend
 .venv\Scripts\Activate.ps1
 uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
 **Terminal C — Frontend:**
 ```bash
-cd C:\Users\Lenovo\elevyn.log\frontend
+cd C:\path\to\elevyn.log\frontend
 npm run dev
 ```
 
@@ -340,7 +340,7 @@ npm run dev
 
 - ✅ No push or deployment occurred
 - ✅ No remote configured
-- ✅ All work inside C:\Users\Lenovo\elevyn.log
+- ✅ All work inside C:\path\to\elevyn.log
 - ✅ No secrets committed (.env gitignored)
 - ✅ No .venv committed
 - ✅ No node_modules committed

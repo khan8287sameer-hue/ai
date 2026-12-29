@@ -157,7 +157,7 @@ def test_policy_classifier_levels_and_forbidden_rules():
         "runas /user:Administrator cmd",
         "Start-Process powershell -Verb RunAs",
         "Get-Content .env",
-        "Get-Content C:\\Users\\Lenovo\\elevyn.log\\.env",
+        "Get-Content C:\\Users\\Example\\project\\.env",
         "sqlite3 data/elevyn.db 'delete from terminal_approvals'",
         "Select-String terminal_service.py",
         "Invoke-WebRequest http://127.0.0.1:8000/api/terminal/approvals",

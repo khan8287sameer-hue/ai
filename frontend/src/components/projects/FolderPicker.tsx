@@ -10,29 +10,14 @@ import { cn } from "@/lib/utils";
 import {
   validateLocalPath,
   createLocalProject,
-  type LocalProjectCreate,
+  type LocalProject,
+  type PathValidationResponse,
 } from "@/lib/api";
 
 interface FolderPickerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onProjectCreated: (project: any) => void;
-}
-
-interface PathValidationResponse {
-  valid: boolean;
-  canonical_path: string;
-  exists: boolean;
-  is_directory: boolean;
-  is_readable: boolean;
-  warnings: string[];
-  errors: string[];
-  detected_tech: string[];
-  git_info: any;
-  package_manager: string;
-  source_dirs: string[];
-  build_commands: string[];
-  test_commands: string[];
+  onProjectCreated: (project: LocalProject) => void;
 }
 
 export function FolderPicker({

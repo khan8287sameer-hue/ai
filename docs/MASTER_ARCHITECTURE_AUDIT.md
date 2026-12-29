@@ -8,7 +8,7 @@
 
 ## 1. Repository Overview
 
-**Location:** `C:\Users\Lenovo\elevyn.log`  
+**Location:** `C:\path\to\elevyn.log`  
 **Remote:** `https://github.com/khan8287sameer-hue/ai`  
 **Branch:** `main` (in sync with origin)  
 **Last Commit:** `a6ba9ba feat(ui): add local folder picker for project registration`
