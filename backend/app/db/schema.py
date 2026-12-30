@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 23
 
 CREATE_TABLES = [
     """
@@ -1295,6 +1295,88 @@ CREATE_TABLES = [
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
     """,
+    # -------------------------------------------------------------------------
+    # Universal Capability Registry: tools, skills, executions (schema v22)
+    # Detection fields (binary_path/version/health) are refreshed at runtime;
+    # a tool is only marked operational when its adapter actually works.
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS capability_tools (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'utility',
+        vendor TEXT NOT NULL DEFAULT '',
+        license TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        adapter_kind TEXT NOT NULL DEFAULT 'none'
+            CHECK (adapter_kind IN ('binary', 'api', 'internal', 'docker_artex', 'none')),
+        binary_name TEXT NOT NULL DEFAULT '',
+        version_args TEXT NOT NULL DEFAULT '[]',
+        install_hint TEXT NOT NULL DEFAULT '',
+        requires_network INTEGER NOT NULL DEFAULT 0 CHECK (requires_network IN (0, 1)),
+        requires_approval INTEGER NOT NULL DEFAULT 1 CHECK (requires_approval IN (0, 1)),
+        risk TEXT NOT NULL DEFAULT 'low'
+            CHECK (risk IN ('low', 'medium', 'high', 'critical')),
+        timeout_seconds INTEGER NOT NULL DEFAULT 60,
+        permissions TEXT NOT NULL DEFAULT '[]',
+        input_schema TEXT NOT NULL DEFAULT '{}',
+        output_schema TEXT NOT NULL DEFAULT '{}',
+        docs TEXT NOT NULL DEFAULT '',
+        test_status TEXT NOT NULL DEFAULT 'not_tested'
+            CHECK (test_status IN ('passed', 'partial', 'not_tested', 'not_applicable')),
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        binary_path TEXT NOT NULL DEFAULT '',
+        detected_version TEXT NOT NULL DEFAULT '',
+        health_status TEXT NOT NULL DEFAULT 'unknown'
+            CHECK (health_status IN ('operational', 'installed_misconfigured', 'not_installed', 'unsupported', 'missing_dependency', 'disabled', 'failed_health_check', 'unknown')),
+        last_checked_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS capability_skills (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'foundation',
+        difficulty TEXT NOT NULL DEFAULT 'beginner'
+            CHECK (difficulty IN ('beginner', 'intermediate', 'advanced', 'expert')),
+        version TEXT NOT NULL DEFAULT '1.0.0',
+        description TEXT NOT NULL DEFAULT '',
+        instructions TEXT NOT NULL DEFAULT '',
+        required_tools TEXT NOT NULL DEFAULT '[]',
+        permissions TEXT NOT NULL DEFAULT '[]',
+        risk TEXT NOT NULL DEFAULT 'low'
+            CHECK (risk IN ('low', 'medium', 'high', 'critical')),
+        workflow TEXT NOT NULL DEFAULT '[]',
+        input_schema TEXT NOT NULL DEFAULT '{}',
+        output_schema TEXT NOT NULL DEFAULT '{}',
+        timeout_seconds INTEGER NOT NULL DEFAULT 60,
+        docs TEXT NOT NULL DEFAULT '',
+        test_status TEXT NOT NULL DEFAULT 'not_tested'
+            CHECK (test_status IN ('passed', 'partial', 'not_tested', 'not_applicable')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS capability_executions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL CHECK (kind IN ('tool', 'skill')),
+        tool_id TEXT NOT NULL DEFAULT '',
+        skill_id TEXT NOT NULL DEFAULT '',
+        inputs TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'awaiting_approval', 'running', 'completed', 'failed', 'cancelled')),
+        output TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        approval_id INTEGER,
+        duration_ms INTEGER,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        completed_at TEXT,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
 ]
 
 # Indexes for performance
@@ -1430,6 +1512,13 @@ CREATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_osint_provider_configs_enabled ON osint_provider_configs(enabled)",
     "CREATE INDEX IF NOT EXISTS idx_osint_audit_events_investigation_id ON osint_audit_events(investigation_id)",
     "CREATE INDEX IF NOT EXISTS idx_vpn_peers_enabled ON vpn_peers(enabled)",
+    "CREATE INDEX IF NOT EXISTS idx_capability_tools_category ON capability_tools(category)",
+    "CREATE INDEX IF NOT EXISTS idx_capability_tools_health ON capability_tools(health_status)",
+    "CREATE INDEX IF NOT EXISTS idx_capability_skills_category ON capability_skills(category)",
+    "CREATE INDEX IF NOT EXISTS idx_capability_executions_kind ON capability_executions(kind)",
+    "CREATE INDEX IF NOT EXISTS idx_capability_executions_tool_id ON capability_executions(tool_id)",
+    "CREATE INDEX IF NOT EXISTS idx_capability_executions_skill_id ON capability_executions(skill_id)",
+    "CREATE INDEX IF NOT EXISTS idx_capability_executions_created_at ON capability_executions(created_at DESC)",
 ]
 
 # FTS5 virtual tables for search
@@ -1612,6 +1701,35 @@ SCHEMA_MIGRATIONS = [
     (19, "editor_revisions"),
     (20, "osint_intelligence_centre"),
     (21, "vpn_peers"),
+    (22, "capability_registry"),
+    (23, "capability_registry_metadata"),
+]
+
+# Idempotent additive column migrations for databases created before a version.
+# Each entry: (version, table, column, column_definition).
+SCHEMA_COLUMN_MIGRATIONS = [
+    (23, "capability_tools", "permissions", "TEXT NOT NULL DEFAULT '[]'"),
+    (23, "capability_tools", "input_schema", "TEXT NOT NULL DEFAULT '{}'"),
+    (23, "capability_tools", "output_schema", "TEXT NOT NULL DEFAULT '{}'"),
+    (23, "capability_tools", "docs", "TEXT NOT NULL DEFAULT ''"),
+    (
+        23,
+        "capability_tools",
+        "test_status",
+        "TEXT NOT NULL DEFAULT 'not_tested' "
+        "CHECK (test_status IN ('passed', 'partial', 'not_tested', 'not_applicable'))",
+    ),
+    (23, "capability_skills", "input_schema", "TEXT NOT NULL DEFAULT '{}'"),
+    (23, "capability_skills", "output_schema", "TEXT NOT NULL DEFAULT '{}'"),
+    (23, "capability_skills", "timeout_seconds", "INTEGER NOT NULL DEFAULT 60"),
+    (23, "capability_skills", "docs", "TEXT NOT NULL DEFAULT ''"),
+    (
+        23,
+        "capability_skills",
+        "test_status",
+        "TEXT NOT NULL DEFAULT 'not_tested' "
+        "CHECK (test_status IN ('passed', 'partial', 'not_tested', 'not_applicable'))",
+    ),
 ]
 
 INSERT_SCHEMA_VERSION = [

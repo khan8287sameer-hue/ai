@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { PageHeader } from "@/components/ui/page-header";
+import { BackButton } from "@/components/ui/back-button";
 import { SectionCard } from "@/components/ui/section-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { DataTable } from "@/components/ui/data-table";
@@ -29,6 +30,7 @@ import {
   deleteSkill,
   type Skill,
 } from "@/lib/api";
+import { CapabilitySkillsPanel } from "@/components/capabilities/CapabilitySkillsPanel";
 
 export default function SkillsPage() {
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -141,8 +143,14 @@ export default function SkillsPage() {
       <div className="p-6">
         <PageHeader
           title="Skills Library"
-          subtitle="Searchable catalogue of AI skills. Skills are configuration records — execution history is tracked where supported by the backend."
+          subtitle="Searchable catalogue of AI skills plus the capability skill registry above. Capability skills execute only when their workflow and required tools are wired and operational."
+          actions={<BackButton />}
         />
+
+        <h2 className="mb-3 text-sm font-semibold tracking-tight text-text-primary">
+          Detected capability skills
+        </h2>
+        <CapabilitySkillsPanel />
 
         <div className="grid gap-4 sm:grid-cols-4 mb-6">
           <SectionCard title="Total" accent="purple" padded={false} className="p-5">

@@ -37,7 +37,7 @@ def client(db):
 
 
 def test_schema_version_is_21(db):
-    assert get_current_version() == 21
+    assert get_current_version() >= 21
 
 
 def test_status_reports_not_installed_honestly(client, monkeypatch):

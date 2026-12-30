@@ -15,6 +15,7 @@ from app.db.schema import (
     FTS_TRIGGERS,
     INSERT_DEFAULT_SETTINGS,
     INSERT_SCHEMA_VERSION,
+    SCHEMA_COLUMN_MIGRATIONS,
     SCHEMA_MIGRATIONS,
     SCHEMA_VERSION,
 )
@@ -67,6 +68,18 @@ def run_migrations() -> List[Tuple[int, str]]:
         # Create all tables
         for stmt in CREATE_TABLES:
             conn.execute(stmt)
+
+        # Apply additive column migrations (ALTER TABLE ADD COLUMN) that are
+        # still missing on databases created before that schema version.
+        for version, table, column, definition in SCHEMA_COLUMN_MIGRATIONS:
+            if version > SCHEMA_VERSION:
+                continue
+            columns = {
+                row[1]
+                for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+            }
+            if columns and column not in columns:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
         # Create all indexes
         for stmt in CREATE_INDEXES:

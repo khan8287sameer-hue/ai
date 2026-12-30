@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { PageHeader } from "@/components/ui/page-header";
+import { BackButton } from "@/components/ui/back-button";
 import { SectionCard } from "@/components/ui/section-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { DataTable } from "@/components/ui/data-table";
@@ -35,6 +36,7 @@ import {
   type Tool,
   type ToolExecution,
 } from "@/lib/api";
+import { CapabilityToolsPanel } from "@/components/capabilities/CapabilityToolsPanel";
 
 const TOOL_TYPES = ["file", "search", "system", "custom"];
 
@@ -223,8 +225,14 @@ export default function ToolsPage() {
       <div className="p-6">
         <PageHeader
           title="Tool Management Centre"
-          subtitle="Configure tool definitions, permission boundaries, and review execution history. Tool execution is simulated in this build — no process is started on your machine."
+          subtitle="Legacy tool definitions and permission boundaries. For live detection and real execution, use the capability tools panel above (approval-gated for binaries and Docker tools)."
+          actions={<BackButton />}
         />
+
+        <h2 className="mb-3 text-sm font-semibold tracking-tight text-text-primary">
+          Detected capability tools
+        </h2>
+        <CapabilityToolsPanel />
 
         <div className="grid gap-4 sm:grid-cols-4 mb-6">
           <SectionCard title="Total" accent="purple" padded={false} className="p-5">

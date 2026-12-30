@@ -238,7 +238,33 @@ Each check: `{id, label, status (ok/warn/fail/unavailable), detail, remediation?
 
 ---
 
-## 10. Existing Endpoints (unchanged)
+## 10. Tools & Skills Capability Registry (schema v23)
+
+Universal capability registry (`capability_tools`, `capability_skills`, `capability_executions`) with live host detection, metadata (permissions, input/output schemas, risk, timeout, docs, test_status), human-approval-gated binary/Docker execution, SSRF-guarded `http-headers`, workspace-confined `file-info`, and 12 seeded agent role grants. Full reference: `TOOL_ECOSYSTEM_CATALOG.md`, `SKILL_ECOSYSTEM_CATALOG.md`, `AGENT_CAPABILITY_MATRIX.md`, `PLATFORM_USER_GUIDE.md`.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/capabilities/tools?category=&health=&q=&limit=&offset=` | List capability tools (`{tools, total}`); limit 1–500. |
+| POST | `/api/capabilities/tools/refresh` | Re-detect all tools on this host (`{summary, tools}`). |
+| GET | `/api/capabilities/tools/{tool_id}` | Get one tool with full metadata (schemas, permissions, docs, test_status, health). |
+| POST | `/api/capabilities/tools/{tool_id}/health` | Re-detect one tool (fixed catalogue version probe; no user input). |
+| POST | `/api/capabilities/tools/{tool_id}/execute` | Body `{inputs: {...}, approval_id?: int}`. Binary/Docker tools create a pending terminal approval (`202 awaiting_approval`); API/internal tools run in-process; refusals return 409 with `{detail, type, ...}`. Returns execution record. |
+| GET | `/api/capabilities/skills?category=&q=` | List capability skills (`{skills, total}`). |
+| GET | `/api/capabilities/skills/{skill_id}` | Get one skill with metadata, required/missing tools, workflow steps. |
+| POST | `/api/capabilities/skills/{skill_id}/execute` | Body `{inputs: {...}}`. Runs a wired workflow only when non-empty and all declared required tools + step tools are operational; otherwise 409 `skill_not_wired` / `missing_tools` / `approval_required`. Executions recorded. |
+| GET | `/api/capabilities/executions?kind=&tool_id=&skill_id=&limit=` | Execution audit history (limit 1–200). |
+| GET | `/api/capabilities/agents` | 12 capability role grants (`{agents: [{role, name, agent_db_id, tools, skills}], total}`). |
+| GET | `/api/capabilities/summary` | Tool totals/by_health/by_category, skill totals, recent executions, mapped role count. |
+
+- **Errors:** `{"detail": {"detail": "<message>", "type": "<code>", ...}}` (e.g. `ssrf_blocked`, `path_outside_workspace`, `approval_pending`, `tool_not_operational`, `missing_tools`, `skill_not_wired`).
+- **Approval:** binary and `docker_artex` execution only via existing `terminal_approvals` gateway; approve/deny through the existing terminal approval endpoints. Per-run approval required unless a row was explicitly configured otherwise.
+- **SSRF guard:** `http-headers` validates initial URL and every redirect hop (max 5) against loopback/private/link-local/metadata/reserved/multicast/unspecified addresses; response bodies are never stored.
+- **Workspace confinement:** `file-info` (and file/log/document skills) accept only paths resolving inside `TERMINAL_WORKSPACE_ROOTS`.
+- **Live state on this host (2026-12-30):** 90 tools (27 operational, 46 not_installed, 16 unsupported, 1 missing_dependency `dnsx`), 100 skills (10 workflow-wired: 9 executable, 1 blocked on `exiftool`, 90 pending), 12 mapped agent roles.
+
+---
+
+## 11. Existing Endpoints (unchanged)
 
 Conversations, messages, models, chat, tasks, terminal, projects, knowledge, memory, skills, activity, git, cybersecurity, backup, system, tools, visualizations, files, settings — see existing route documentation. All protected by the same loopback CORS regex + Origin/Host guard.
 

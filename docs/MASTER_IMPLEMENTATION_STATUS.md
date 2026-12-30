@@ -1,6 +1,6 @@
 # ELEVYN.LOG - Master Implementation Status
 
-**Date:** 2026-12-28  
+**Date:** 2026-12-30  
 **Status:** Active Development
 
 ## Workstream Status
@@ -46,16 +46,26 @@
 - Playbooks: builtin + custom runbooks, markdown render, no auto-execution
 - Diagnostics: environment checks, onboarding checklist, Ollama/tool/workspace probes
 
-## Frontend Routes (30+)
+## Tools & Skills Ecosystem (Complete, schema v23)
 
-Dashboard, Intelligence, AI Workspace (chat w/ provider selector), Projects, Code Editor, Terminal, Git, Agents, Agent Runs, Learning Lab, Models, AI Providers, Knowledge Base (w/ semantic search), Memory, Tools, Skills, Cybersecurity, Security Center, Code Audit, Integrations (MCP/Playbooks), Diagnostics, Activity Logs, Settings
+- Schema v23: universal capability registry (`capability_tools`, `capability_skills`, `capability_executions`) with metadata columns (`permissions`, `input_schema`, `output_schema`, `docs`, `test_status`, `timeout_seconds`), additive idempotent migrations.
+- Catalog: 90 tools, 100 skills, 10 workflow-wired skills; every row carries input/output schema, permissions, risk, timeout, docs, test status.
+- Live host state: 27/90 tools operational (14 host binaries, 3 ARTEX container tools, 6 API/alias adapters, 4 internal readers); 46 not_installed, 16 unsupported, 1 missing_dependency (`dnsx`). Skills: 10 wired — 9 executable, 1 wired-blocked (`document-metadata-analysis` missing `exiftool`), 90 pending.
+- Adapters: binary/`docker_artex` execution via existing `terminal_approvals` gate; passive `api` tools with SSRF guard incl. per-hop redirect re-validation; workspace-confined `file-info`; read-only `vpn-status`/`mcp-manager`/`embedding`; 12 agent roles seeded into existing `agents` rows #2–#13.
+- Frontend: `/tools` and `/skills` capability panels with metadata dialogs, schema-generated execute dialogs, filters, agent assignments table, and Back button on both pages.
+- Reports: `CAPABILITY_AUDIT.md`, `TOOL_ECOSYSTEM_CATALOG.md`, `SKILL_ECOSYSTEM_CATALOG.md`, `TOOL_EXECUTION_MATRIX.md`, `SKILL_EXECUTION_MATRIX.md`, `AGENT_CAPABILITY_MATRIX.md`, `VPN_INTEGRATION_REPORT.md`, `CAPABILITY_SECURITY_REPORT.md`, `CAPABILITY_TEST_REPORT.md`, `PLATFORM_USER_GUIDE.md`, `IMPLEMENTATION_REPORT.md`.
+
+## Frontend Routes (27 app pages)
+
+Dashboard, Intelligence, AI Workspace (chat w/ provider selector), Projects, Code Editor, Terminal, Git, Agents, Agent Runs, Learning Lab, Models, AI Providers, Knowledge Base (w/ semantic search), Memory, Tools, Skills, Cybersecurity, Security Center, Code Audit, OSINT, ARTEX, Integrations (MCP/Playbooks), VPN, Diagnostics, Activity Logs, Settings
 
 ## In Progress
 
-- QA Testing (backend full suite + frontend eslint/tsc/build + launcher smoke test + mobile/laptop browser verification)
+- Manual user actions pending: install missing binaries (e.g. `exiftool`, scanners) and WireGuard for Windows; review uncommitted diff before approval to commit/push.
 
 ## Test Results
 
-- Backend: 353 passed, 1 skipped (schema v20 migrations + all Power Pack + OSINT module tests, 2026-12-30)
-- Frontend: ESLint 0 errors, `tsc --noEmit` clean, production build passes all 28 routes; browser check of all 24 pages shows 0 console errors
-- Frontend: lint 0 errors on new files; tsc clean on lead-owned files
+- Backend: 409 passed, 1 skipped (150.14s, 2026-12-30) — full suite including 31 capability tests, persistence v23, Power Pack, OSINT, VPN, ARTEX integration
+- Capability tests: 31 passed (5.19s) — metadata, migrations, detection, SSRF/redirect, approval, workspace confinement, skill gating, agents, summary, audit
+- Frontend: ESLint 0 errors on changed/new files, `tsc --noEmit` clean, production build passes (27 app pages + `/_not-found`, 30 static pages); browser QA at `http://localhost:3000/tools` and `/skills` confirms metadata dialogs, DNS lookup + DNS Intelligence execution, blocked `document-metadata-analysis` 409, filters, Back navigation; 0 app console errors
+- Live API: `/api/health` ok; `/api/capabilities/summary` 90 tools / 27 operational, 100 skills / 9 operational, 12 roles, 14 audit executions
