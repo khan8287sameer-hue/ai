@@ -23,22 +23,27 @@ const TerminalSession = dynamic(() => import("@/components/terminal/TerminalSess
   ssr: false,
   loading: () => (
     <div className="h-full w-full flex items-center justify-center text-text-muted text-[11px]">
-      Loading terminal…
+      Loading terminalâ€¦
     </div>
   ),
 });
 
-interface TerminalPageProps {
-  searchParams?: { session?: string };
-}
-
-export default function TerminalPage({ searchParams }: TerminalPageProps) {
+export default function TerminalPage() {
   const router = useRouter();
-  const { session: initialSessionId } = searchParams ?? {};
+  // Initial session comes from ?session=... read client-side after mount.
+  // (Reading searchParams prop synchronously breaks Next 16 prerendering.)
 
   const [info, setInfo] = useState<TerminalInfo | null>(null);
   const [sessions, setSessions] = useState<BackendSession[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(initialSessionId ?? null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const session = new URLSearchParams(window.location.search).get("session");
+      if (session) setActiveId(session);
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
@@ -174,7 +179,7 @@ export default function TerminalPage({ searchParams }: TerminalPageProps) {
       >
         <Header
           sectionTitle="Terminal"
-          sectionSubtitle="Integrated local PTY terminal · PowerShell / CMD"
+          sectionSubtitle="Integrated local PTY terminal Â· PowerShell / CMD"
           onMenuToggle={() => {}}
         />
         <PageWrapper className="min-h-0 flex-1">
@@ -187,7 +192,7 @@ export default function TerminalPage({ searchParams }: TerminalPageProps) {
                   <div>
                     <h1 className="text-sm font-semibold tracking-tight text-text-primary">Integrated Terminal</h1>
                     <p className="text-[10px] text-text-muted">
-                      Real local PTY sessions · browser never executes shell
+                      Real local PTY sessions Â· browser never executes shell
                     </p>
                   </div>
                 </div>
@@ -268,7 +273,7 @@ export default function TerminalPage({ searchParams }: TerminalPageProps) {
                     <span
                       className={cn("h-1.5 w-1.5 rounded-full shrink-0", statusDot)}
                     />
-                    <span className="truncate max-w-[140px] font-mono">{s.id.slice(0, 12)}…</span>
+                    <span className="truncate max-w-[140px] font-mono">{s.id.slice(0, 12)}â€¦</span>
                     <span className={cn("text-[9px]", s.status === "running" ? "text-neon-green" : "text-text-muted")}>
                       {s.status}
                     </span>
@@ -310,7 +315,7 @@ export default function TerminalPage({ searchParams }: TerminalPageProps) {
             >
               {loading && !activeSession ? (
                 <div className="flex h-full flex-col items-center justify-center text-text-muted text-[11px]">
-                  {info?.supported ? "Loading terminal…" : "PTY unavailable on this host."}
+                  {info?.supported ? "Loading terminalâ€¦" : "PTY unavailable on this host."}
                 </div>
               ) : !info?.supported ? (
                 <div className="flex h-full flex-col items-center justify-center p-6 text-center">
@@ -340,11 +345,11 @@ export default function TerminalPage({ searchParams }: TerminalPageProps) {
           <div className="fixed bottom-0 left-0 right-0 h-12 border-t border-white/[0.06] bg-black-deep/90 backdrop-blur flex items-center justify-between px-4 z-40">
             <div className="flex items-center gap-3 text-[10px] font-mono text-text-secondary">
               <span>Backend: 127.0.0.1:8000</span>
-              <span className="text-viz-green">· PTY ready</span>
+              <span className="text-viz-green">Â· PTY ready</span>
               {activeSession && (
                 <>
-                  <span>· {activeSession.shell}</span>
-                  <span>· {activeSession.cwd}</span>
+                  <span>Â· {activeSession.shell}</span>
+                  <span>Â· {activeSession.cwd}</span>
                 </>
               )}
             </div>

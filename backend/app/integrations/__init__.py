@@ -1,0 +1,1 @@
+"""ARTEX integration package marker."""

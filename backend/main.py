@@ -8,7 +8,10 @@ The backend binds to the loopback interface only (127.0.0.1) and is never
 exposed to the LAN or the public internet.
 """
 
+import importlib
+import inspect
 from contextlib import asynccontextmanager
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -38,10 +41,44 @@ from app.api.tools import router as tools_router
 from app.api.visualizations import router as visualizations_router
 from app.api.local_projects import router as local_projects_router
 from app.api.cybersecurity import router as cybersecurity_router
+from app.api.osint import router as osint_router
+from app.api.artex import proxy_router as artex_proxy_router
+from app.api.artex import router as artex_router
+from app.api.providers import router as providers_router
+from app.api.guard import router as guard_router
+from app.api.evidence import router as evidence_router
+from app.api.code_audit import router as code_audit_router
+from app.api.rag import router as rag_router
+from app.api.orchestration import router as orchestration_router
+from app.api.learning import router as learning_router
+from app.api.editor import router as editor_router
+from app.api.mcp import router as mcp_router
+from app.api.diagnostics import router as diagnostics_router
+from app.api.playbooks import router as playbooks_router
 from app.db.migrations import initialize_database
 from app.core.config import settings
 from app.services import system_service, terminal_sessions
 from app.services.git_service import GitError
+
+
+async def _run_stale_recovery(module_path: str, function_name: str) -> None:
+    """Invoke an optional startup recovery hook without blocking startup.
+
+    Background jobs (agent runs, learning-lab evaluations) cannot survive a
+    backend restart, so their services expose recovery hooks that mark
+    interrupted work honestly as failed.
+    """
+    try:
+        module = importlib.import_module(module_path)
+        hook = getattr(module, function_name, None)
+        if hook is None:
+            return
+        result = hook()
+        if inspect.isawaitable(result):
+            await result
+    except Exception:
+        # Recovery is best-effort and must never prevent the API from starting.
+        pass
 
 
 @asynccontextmanager
@@ -49,6 +86,10 @@ async def lifespan(_app: FastAPI):
     """Start local telemetry/terminal managers and clean up managed processes."""
     system_service.sampler_started()
     terminal_sessions.started()
+    await _run_stale_recovery(
+        "app.services.agent_orchestrator", "recover_stale_jobs"
+    )
+    await _run_stale_recovery("app.services.learning_lab", "recover_stale_runs")
     try:
         yield
     finally:
@@ -66,23 +107,95 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS: allow only the local frontend origin. No wildcard origins.
-# Support both localhost and 127.0.0.1 for the Next.js dev server.
-cors_origins = [
-    settings.FRONTEND_ORIGIN,
-    settings.FRONTEND_ORIGIN.replace("localhost", "127.0.0.1"),
-    settings.FRONTEND_ORIGIN.replace("127.0.0.1", "localhost"),
-]
-# De-duplicate while preserving order
-cors_origins = list(dict.fromkeys(cors_origins))
+# CORS is handled by the local_origin_guard middleware below (adds
+# Access-Control-Allow-Origin for loopback origins). No separate
+# CORSMiddleware is needed.
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=cors_origins,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Accept"],
-)
+_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1", "testserver"}
+_LOOPBACK_ORIGIN_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def _url_hostname(value: str) -> str:
+    try:
+        parsed = urlparse(value if "://" in value else f"//{value}")
+        return (parsed.hostname or "").lower()
+    except Exception:
+        return ""
+
+
+def _is_loopback_origin(origin: str) -> bool:
+    try:
+        parsed = urlparse(origin)
+        return parsed.scheme in ("http", "https") and (parsed.hostname or "").lower() in _LOOPBACK_ORIGIN_HOSTS
+    except Exception:
+        return False
+
+
+@app.middleware("http")
+async def local_origin_guard(request: Request, call_next):
+    """Block DNS rebinding and cross-site browser requests to the local API.
+
+    Only loopback Host headers are accepted. Requests carrying an Origin
+    header from a non-loopback origin are rejected, preventing malicious
+    websites from driving the local backend through the user's browser.
+
+    CORS headers are added for loopback origins so the Next.js frontend
+    (e.g. localhost:3000 -> 127.0.0.1:8000) can call the API reliably.
+    """
+    if not settings.LOCAL_ORIGIN_GUARD:
+        return await call_next(request)
+
+    host_header = request.headers.get("host", "")
+    host = _url_hostname(host_header)
+    if host and host not in _LOOPBACK_HOSTS:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "detail": "Invalid Host header. elevyn.log only serves loopback hosts.",
+                "type": "invalid_host",
+            },
+        )
+
+    origin = request.headers.get("origin")
+    if origin and not _is_loopback_origin(origin):
+        return JSONResponse(
+            status_code=403,
+            content={
+                "detail": "Cross-origin requests from non-local origins are not allowed.",
+                "type": "origin_forbidden",
+            },
+        )
+
+    # Note: sec-fetch-site is intentionally NOT used to block cross-site
+    # requests. Frontend (localhost:3000) and backend (127.0.0.1:8000) are
+    # different loopback sites from the browser's perspective, so local
+    # development legitimately sends sec-fetch-site: cross-site. The Origin
+    # header check above already provides precise protection.
+
+    # Handle CORS preflight (OPTIONS) directly so the browser gets proper
+    # Access-Control-Allow-Origin headers without needing a matching route.
+    if request.method == "OPTIONS" and origin and _is_loopback_origin(origin):
+        return JSONResponse(
+            status_code=200,
+            content={},
+            headers={
+                "Access-Control-Allow-Origin": origin,
+                "Access-Control-Allow-Credentials": "true",
+                "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+                "Access-Control-Allow-Headers": "Content-Type, Accept",
+                "Access-Control-Max-Age": "86400",
+            },
+        )
+
+    response = await call_next(request)
+
+    # Add CORS headers for trusted loopback origins. This ensures the
+    # browser can access the API from any loopback frontend origin.
+    if origin and _is_loopback_origin(origin):
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+
+    return response
 
 # Initialize database on startup
 initialize_database()
@@ -152,6 +265,41 @@ app.include_router(local_projects_router, prefix="/api")
 
 # Backup and recovery
 app.include_router(backup_router, prefix="/api")
+
+# AI providers, API keys and local secrets vault
+app.include_router(providers_router, prefix="/api")
+
+# Guard engine, evidence vault, asset and exploration graph
+app.include_router(guard_router, prefix="/api")
+app.include_router(evidence_router, prefix="/api")
+
+# Code security analysis (SAST / dependency / secrets / IaC)
+app.include_router(code_audit_router, prefix="/api")
+
+# Knowledge ingestion, chunks and hybrid RAG search
+app.include_router(rag_router, prefix="/api")
+
+# Multi-agent orchestration + learning lab
+app.include_router(orchestration_router, prefix="/api")
+app.include_router(learning_router, prefix="/api")
+
+# Code editor (registered local projects only)
+app.include_router(editor_router, prefix="/api")
+
+# Local MCP servers and playbooks
+app.include_router(mcp_router, prefix="/api")
+app.include_router(playbooks_router, prefix="/api")
+
+# Diagnostics and onboarding
+app.include_router(diagnostics_router, prefix="/api")
+
+# OSINT Intelligence Centre
+app.include_router(osint_router, prefix="/api")
+
+# ARTEX integration (vendored local service; loopback only)
+app.include_router(artex_router, prefix="/api")
+# ARTEX same-origin console proxy (no prefix; catch-all registered last)
+app.include_router(artex_proxy_router)
 
 
 @app.get("/", include_in_schema=False)

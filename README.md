@@ -12,8 +12,32 @@ project directory.
 
 - **Local AI workspace** — conversations, streaming chat, model management and
   runtime status via local Ollama (`qwen3.5:4b` by default).
+- **AI Providers + Secrets Vault** — hosted providers (OpenAI, Anthropic,
+  Google, OpenRouter, Groq, Mistral, DeepSeek, xAI, custom) alongside local
+  Ollama. API keys are encrypted at rest in a local secrets vault (Windows
+  DPAPI; honest base64 fallback if DPAPI unavailable). Provider selection is
+  available in the AI Workspace chat. Keys never leave your machine unless you
+  send a message to the provider endpoint you configured.
 - **AI task orchestration** — natural-language requests become ordered subtasks;
   any shell command requires explicit human approval before execution.
+- **Multi-Agent Orchestration + Learning Lab** — planner → bounded workers with
+  guard/approval, proposed file artifacts, and real model×dataset evaluations
+  with honest metrics (no fabricated outputs).
+- **Knowledge Ingestion + Hybrid RAG** — document upload (txt/md/code/json/csv/html/pdf/docx),
+  chunking, local embeddings via Ollama (`nomic-embed-text`), and hybrid
+  keyword+vector search injected as chat context. Honest "unavailable" states
+  when Ollama or the embedding model is down.
+- **Code Security Audit** — real SAST/dependency scanning using only installed
+  tools (bandit, semgrep, gitleaks, pip-audit, npm audit, trivy). Approval-gated
+  scans; no auto-install; no fabricated findings. Results promoted to the
+  Security Center evidence vault.
+- **Code Editor** — file tree, CodeMirror 6 syntax-highlighted editing, save
+  with conflict detection, create/rename/delete, audit revisions. Restricted to
+  registered local project roots.
+- **MCP Servers + Playbooks** — local stdio MCP servers with discovered tools
+  and approval-gated calls; reusable safety runbooks rendered to markdown.
+- **Security Center** — guard policies/budgeted tasks, evidence-backed findings
+  (SHA-256), asset inventory, exploration graph, and markdown/JSON reports.
 - **Integrated terminal** — real Windows ConPTY sessions (PowerShell / CMD) with
   command classification, secret redaction, workspace-root containment and a
   one-shot approval gateway. The browser never executes shell commands.
@@ -28,6 +52,8 @@ project directory.
   from real local data with honest empty/error states.
 - **Persistent local storage** — SQLite database, backup and restore, activity
   log, memory, knowledge and settings.
+- **Diagnostics** — environment checks, onboarding checklist, and real probes
+  for Ollama, tools, workspace, vault encryption, and API guard.
 
 ## Architecture
 
@@ -138,6 +164,27 @@ and troubleshooting.
 - `.env` is git-ignored; only `.env.example` (no secrets) is committed.
 - No analytics, no telemetry, no phone-home, no external CDNs or fonts.
 - Backend and frontend communicate only over localhost.
+
+## AI Provider Network Behavior
+
+elevyn.log can route chat to hosted AI providers (OpenAI, Anthropic, Google,
+OpenRouter, Groq, Mistral, DeepSeek, xAI, custom) in addition to local Ollama.
+This is strictly opt-in:
+
+- **No automatic external calls.** The backend never phones home and never
+  contacts a provider unless you explicitly add an API key in the AI Providers
+  page and send a message to that provider from the chat UI.
+- **Keys stay local.** API keys are encrypted at rest in the local secrets
+  vault (Windows DPAPI, honest base64 fallback) and are never logged or
+  returned in plaintext. They are sent only to the provider endpoint you
+  configured, from your backend — never from the browser.
+- **Loopback guard.** The backend rejects non-loopback Host headers and
+  cross-site browser origins regardless of provider configuration.
+- **Network vulnerability lookups are opt-in.** Code audit network tools
+  (pip-audit, npm audit, trivy) require an explicit "Allow network" checkbox
+  per scan.
+
+Local Ollama remains fully private: all requests stay on `127.0.0.1:11434`.
 
 ## Security
 

@@ -8,3 +8,5 @@ pytest-asyncio
 python-multipart
 psutil
 pywinpty; sys_platform == "win32"
+pypdf
+python-docx

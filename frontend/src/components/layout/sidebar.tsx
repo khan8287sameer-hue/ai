@@ -6,22 +6,33 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   BarChart3,
+  Blocks,
   BookOpen,
   Bot,
   ChevronLeft,
   ChevronRight,
+  Code2,
   Cpu,
+  FileSearch,
   FolderKanban,
   GitBranch,
+  GraduationCap,
+  Globe,
+  KeyRound,
   LayoutDashboard,
   MemoryStick,
   MessageCircle,
+  Network,
   PlugZap,
   Radar,
+  Rocket,
   Settings as SettingsIcon,
   ShieldAlert,
+  ShieldCheck,
+  Stethoscope,
   Terminal as TerminalIcon,
   User,
+  Workflow,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -29,55 +40,205 @@ import type { NavigationItem } from "@/types";
 
 /**
  * Sidebar navigation definition. Each item maps 1:1 to an App Router route.
- * Order follows the product navigation spec.
+ * Items are grouped into sections; Dashboard and Intelligence stay pinned at
+ * the top of the first section.
  */
 export const NAVIGATION_ITEMS: NavigationItem[] = [
-  { id: "dashboard", label: "Dashboard", icon: "LayoutDashboard", href: "/" },
+  // Workspace
+  {
+    id: "dashboard",
+    label: "Dashboard",
+    icon: "LayoutDashboard",
+    href: "/",
+    group: "Workspace",
+  },
   {
     id: "intelligence",
     label: "Intelligence",
     icon: "Radar",
     href: "/intelligence",
+    group: "Workspace",
   },
-  { id: "chat", label: "AI Workspace", icon: "MessageCircle", href: "/chat" },
-  { id: "projects", label: "Projects", icon: "FolderKanban", href: "/projects" },
-  { id: "git", label: "Git", icon: "GitBranch", href: "/git" },
-  { id: "agents", label: "Agents", icon: "Bot", href: "/agents" },
-  { id: "models", label: "Models", icon: "Cpu", href: "/models" },
-  { id: "tools", label: "Tools", icon: "PlugZap", href: "/tools" },
-  { id: "skills", label: "Skills", icon: "BarChart3", href: "/skills" },
   {
-    id: "knowledge",
-    label: "Knowledge Base",
-    icon: "BookOpen",
-    href: "/knowledge",
+    id: "chat",
+    label: "AI Workspace",
+    icon: "MessageCircle",
+    href: "/chat",
+    group: "Workspace",
   },
-  { id: "memory", label: "Memory", icon: "MemoryStick", href: "/memory" },
+  {
+    id: "projects",
+    label: "Projects",
+    icon: "FolderKanban",
+    href: "/projects",
+    group: "Workspace",
+  },
+  {
+    id: "editor",
+    label: "Code Editor",
+    icon: "Code2",
+    href: "/editor",
+    group: "Workspace",
+  },
   {
     id: "terminal",
     label: "Terminal",
     icon: "Terminal",
     href: "/terminal",
+    group: "Workspace",
   },
+  {
+    id: "git",
+    label: "Git",
+    icon: "GitBranch",
+    href: "/git",
+    group: "Workspace",
+  },
+  // AI & Automation
+  {
+    id: "agents",
+    label: "Agents",
+    icon: "Bot",
+    href: "/agents",
+    group: "AI & Automation",
+  },
+  {
+    id: "runs",
+    label: "Agent Runs",
+    icon: "Workflow",
+    href: "/runs",
+    group: "AI & Automation",
+  },
+  {
+    id: "learning",
+    label: "Learning Lab",
+    icon: "GraduationCap",
+    href: "/learning",
+    group: "AI & Automation",
+  },
+  {
+    id: "models",
+    label: "Models",
+    icon: "Cpu",
+    href: "/models",
+    group: "AI & Automation",
+  },
+  {
+    id: "providers",
+    label: "AI Providers",
+    icon: "KeyRound",
+    href: "/providers",
+    group: "AI & Automation",
+  },
+  {
+    id: "knowledge",
+    label: "Knowledge Base",
+    icon: "BookOpen",
+    href: "/knowledge",
+    group: "AI & Automation",
+  },
+  {
+    id: "memory",
+    label: "Memory",
+    icon: "MemoryStick",
+    href: "/memory",
+    group: "AI & Automation",
+  },
+  {
+    id: "tools",
+    label: "Tools",
+    icon: "PlugZap",
+    href: "/tools",
+    group: "AI & Automation",
+  },
+  {
+    id: "skills",
+    label: "Skills",
+    icon: "BarChart3",
+    href: "/skills",
+    group: "AI & Automation",
+  },
+  // Security
   {
     id: "cybersecurity",
     label: "Cybersecurity",
     icon: "ShieldAlert",
     href: "/cybersecurity",
+    group: "Security",
   },
+  {
+    id: "security",
+    label: "Security Center",
+    icon: "ShieldCheck",
+    href: "/security",
+    group: "Security",
+  },
+  {
+    id: "code-audit",
+    label: "Code Audit",
+    icon: "FileSearch",
+    href: "/code-audit",
+    group: "Security",
+  },
+  {
+    id: "osint",
+    label: "OSINT",
+    icon: "Globe",
+    href: "/osint",
+    group: "Security",
+  },
+  {
+    id: "artex",
+    label: "ARTEX",
+    icon: "Rocket",
+    href: "/artex",
+    group: "Security",
+  },
+  {
+    id: "integrations",
+    label: "Integrations",
+    icon: "Blocks",
+    href: "/integrations",
+    group: "Security",
+  },
+  // System
   {
     id: "activity",
     label: "Activity Logs",
     icon: "Activity",
     href: "/activity",
+    group: "System",
+  },
+  {
+    id: "diagnostics",
+    label: "Diagnostics",
+    icon: "Stethoscope",
+    href: "/diagnostics",
+    group: "System",
   },
   {
     id: "settings",
     label: "Settings",
     icon: "Settings",
     href: "/settings",
+    group: "System",
   },
 ];
+
+const NAVIGATION_GROUPS: Array<{ label: string; items: NavigationItem[] }> =
+  NAVIGATION_ITEMS.reduce<Array<{ label: string; items: NavigationItem[] }>>(
+    (groups, item) => {
+      const label = item.group ?? "Navigation";
+      const existing = groups.find((group) => group.label === label);
+      if (existing) {
+        existing.items.push(item);
+      } else {
+        groups.push({ label, items: [item] });
+      }
+      return groups;
+    },
+    []
+  );
 
 const ICON_MAP: Record<string, React.ElementType> = {
   LayoutDashboard,
@@ -86,6 +247,16 @@ const ICON_MAP: Record<string, React.ElementType> = {
   FolderKanban,
   GitBranch,
   Cpu,
+  Code2,
+  FileSearch,
+  KeyRound,
+  Workflow,
+  GraduationCap,
+  ShieldCheck,
+  Blocks,
+  Stethoscope,
+  Globe,
+  Rocket,
   Settings: SettingsIcon,
   Activity,
   BookOpen,
@@ -192,57 +363,74 @@ export function Sidebar({
           aria-label="Main menu"
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3"
         >
-          <div
-            className={cn(
-              "mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-text-muted",
-              isCollapsed && "md:hidden"
-            )}
-          >
-            Navigation
-          </div>
-          <ul className="space-y-1">
-            {NAVIGATION_ITEMS.map((item) => {
-              const Icon = ICON_MAP[item.icon] ?? LayoutDashboard;
-              const isActive = isNavigationItemActive(pathname, item.href);
-              return (
-                <li key={item.id}>
-                  <Link
-                    href={item.href}
-                    onClick={handleNavigate}
-                    aria-current={isActive ? "page" : undefined}
-                    aria-label={item.label}
-                    title={isCollapsed ? item.label : undefined}
-                    data-nav-id={item.id}
-                    className={cn(
-                      "group flex w-full items-center gap-3 rounded-lg border-l-2 px-3 py-2 text-sm transition-colors",
-                      isActive
-                        ? "border-neon-green bg-neon-green/10 font-medium text-neon-green"
-                        : "border-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary",
-                      isCollapsed && "md:justify-center md:px-0"
-                    )}
-                  >
-                    <Icon
-                      aria-hidden="true"
-                      className={cn(
-                        "h-5 w-5 shrink-0",
-                        isActive
-                          ? "text-neon-green"
-                          : "text-text-muted group-hover:text-text-secondary"
-                      )}
-                    />
-                    <span
-                      className={cn(
-                        "min-w-0 flex-1 truncate",
-                        isCollapsed && "md:hidden"
-                      )}
-                    >
-                      {item.label}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          {NAVIGATION_GROUPS.map((group, groupIndex) => (
+            <div
+              key={group.label}
+              className={cn(groupIndex > 0 && "mt-4")}
+              data-nav-group={group.label}
+            >
+              <div
+                className={cn(
+                  "mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-text-muted",
+                  isCollapsed && "md:hidden"
+                )}
+              >
+                {group.label}
+              </div>
+              {groupIndex > 0 && (
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    "mb-3 hidden border-t border-border",
+                    isCollapsed && "md:block"
+                  )}
+                />
+              )}
+              <ul className="space-y-1">
+                {group.items.map((item) => {
+                  const Icon = ICON_MAP[item.icon] ?? LayoutDashboard;
+                  const isActive = isNavigationItemActive(pathname, item.href);
+                  return (
+                    <li key={item.id}>
+                      <Link
+                        href={item.href}
+                        onClick={handleNavigate}
+                        aria-current={isActive ? "page" : undefined}
+                        aria-label={item.label}
+                        title={isCollapsed ? item.label : undefined}
+                        data-nav-id={item.id}
+                        className={cn(
+                          "group flex w-full items-center gap-3 rounded-lg border-l-2 px-3 py-2 text-sm transition-colors",
+                          isActive
+                            ? "border-neon-green bg-neon-green/10 font-medium text-neon-green"
+                            : "border-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary",
+                          isCollapsed && "md:justify-center md:px-0"
+                        )}
+                      >
+                        <Icon
+                          aria-hidden="true"
+                          className={cn(
+                            "h-5 w-5 shrink-0",
+                            isActive
+                              ? "text-neon-green"
+                              : "text-text-muted group-hover:text-text-secondary"
+                          )}
+                        />
+                        <span
+                          className={cn(
+                            "min-w-0 flex-1 truncate",
+                            isCollapsed && "md:hidden"
+                          )}
+                        >
+                          {item.label}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </nav>
 
         {/* Footer: local user profile */}

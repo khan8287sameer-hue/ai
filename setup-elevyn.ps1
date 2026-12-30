@@ -249,9 +249,11 @@ if ($ollamaUp) {
     } else {
         Write-Info "AI features use Ollama model '$Model'. Pull it with: ollama pull $Model"
     }
+    Write-Info "Optional: pull 'nomic-embed-text' for semantic knowledge search: ollama pull nomic-embed-text"
 } else {
     Write-Warn "Ollama is not reachable on http://127.0.0.1:11434 (optional)."
     Write-Warn "Install from https://ollama.com, then run 'ollama serve' and 'ollama pull $Model' to enable AI features."
+    Write-Info "Optional: also run 'ollama pull nomic-embed-text' for semantic knowledge search."
 }
 
 Write-Host ""

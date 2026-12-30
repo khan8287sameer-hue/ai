@@ -10,6 +10,76 @@ from fastapi import APIRouter, HTTPException, Query, status
 from app.core.config import settings
 from app.db import repositories
 from app.models.ai import ChatRequest, ChatMessage, StopRequest
+
+# Optional RAG context injection. Imported lazily so chat never depends on the
+# knowledge module being fully wired, and failures fall back to plain chat.
+def _get_rag_service():
+    try:
+        from app.services import rag_service
+        return rag_service
+    except Exception:
+        return None
+
+
+def _rag_enabled() -> bool:
+    try:
+        return (
+            repositories.get_all_settings().get("rag_enabled", "true") == "true"
+        )
+    except Exception:
+        return False
+
+
+def _rag_top_k() -> int:
+    try:
+        return int(repositories.get_all_settings().get("rag_top_k", "5"))
+    except Exception:
+        return 5
+
+
+async def _with_rag_context(
+    query: str, messages: list[dict]
+) -> list[dict]:
+    """Prepend retrieved knowledge as a system message when RAG is enabled.
+
+    Returns the (possibly unchanged) messages list. Never raises — on any
+    failure (RAG unavailable, no results, import error) it returns the
+    original messages so chat keeps working honestly.
+    """
+    if not _rag_enabled():
+        return messages
+    rag = _get_rag_service()
+    if rag is None:
+        return messages
+    try:
+        context = await rag.build_context(
+            query=query, top_k=_rag_top_k(), max_chars=4000
+        )
+    except Exception:
+        return messages
+    if not context or not context.get("used"):
+        return messages
+    sources = context.get("sources", []) or []
+    source_lines = []
+    for s in sources:
+        source_lines.append(
+            f"  [{s.get('index')}] {s.get('title')} "
+            f"(document #{s.get('document_id')}, chunk {s.get('chunk_index')}, "
+            f"source: {s.get('source')})"
+        )
+    system_message = {
+        "role": "system",
+        "content": (
+            "You are a helpful assistant. Use the following retrieved "
+            "knowledge from the local knowledge base to answer the user's "
+            "question. Only use it when relevant; cite sources by their "
+            "bracketed numbers when you do. If the knowledge base does not "
+            "contain the answer, say so and answer from your own knowledge.\n\n"
+            "Retrieved knowledge:\n" + context.get("context", "") + "\n\n"
+            "Sources:\n" + "\n".join(source_lines)
+        ),
+    }
+    return [system_message, *messages]
 from app.models.database import (
     ConversationCreate,
     ConversationListResponse,
@@ -20,6 +90,7 @@ from app.models.database import (
     MessageResponse,
     SendMessageResponse,
 )
+from app.services.ai import provider_gateway
 from app.services.ai.ollama_service import (
     OllamaService,
     OllamaServiceError,
@@ -42,6 +113,24 @@ def _get_service() -> OllamaService:
     if _service is None:
         _service = OllamaService()
     return _service
+
+
+async def _validate_provider_or_http(provider_id: int) -> dict:
+    """Resolve a provider for chat requests, mapping errors to HTTP codes."""
+    try:
+        return await provider_gateway.resolve_provider(provider_id)
+    except provider_gateway.ProviderError as exc:
+        code = exc.code or "provider_error"
+        if code == "provider_not_found":
+            status_code = 404
+        elif code == "vault_unavailable":
+            status_code = 503
+        else:
+            status_code = 400
+        raise HTTPException(
+            status_code=status_code,
+            detail={"detail": exc.message, "type": code},
+        ) from exc
 
 
 def _get_default_model() -> str:
@@ -284,27 +373,30 @@ async def send_message(conversation_id: int, chat_request: ChatRequest):
         if existing:
             return existing
 
-    # Validate model
-    service = _get_service()
-    try:
-        models_response = await service.list_models()
-        model_names = [m.name for m in models_response.models]
-        if chat_request.model not in model_names:
+    # Validate model / provider
+    if chat_request.provider_id is None:
+        service = _get_service()
+        try:
+            models_response = await service.list_models()
+            model_names = [m.name for m in models_response.models]
+            if chat_request.model not in model_names:
+                raise HTTPException(
+                    status_code=400,
+                    detail={
+                        "detail": f"Model '{chat_request.model}' is not installed.",
+                        "type": "model_not_found",
+                    },
+                )
+        except OllamaConnectionError:
             raise HTTPException(
-                status_code=400,
+                status_code=503,
                 detail={
-                    "detail": f"Model '{chat_request.model}' is not installed.",
-                    "type": "model_not_found",
+                    "detail": "Ollama is not available.",
+                    "type": "connection_error",
                 },
             )
-    except OllamaConnectionError:
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "detail": "Ollama is not available.",
-                "type": "connection_error",
-            },
-        )
+    else:
+        await _validate_provider_or_http(chat_request.provider_id)
 
     # Store user message
     user_msg = repositories.create_message(
@@ -374,6 +466,10 @@ async def stream_message(conversation_id: int, chat_request: ChatRequest):
             detail={"detail": "Request already processed", "type": "duplicate_request"},
         )
 
+    # Validate hosted/configured provider before persisting any messages.
+    if chat_request.provider_id is not None:
+        await _validate_provider_or_http(chat_request.provider_id)
+
     # Store user message if not already stored
     user_msg = repositories.create_message(
         conversation_id=conversation_id,
@@ -407,6 +503,10 @@ async def stream_message(conversation_id: int, chat_request: ChatRequest):
         for m in chat_request.messages
     ]
     messages = _with_memory_context(conv, messages)
+    # Inject retrieved knowledge base context as a system message when RAG
+    # is enabled. Query is the latest user turn.
+    rag_query = chat_request.messages[-1].content if chat_request.messages else ""
+    messages = await _with_rag_context(rag_query, messages)
     assistant_id = assistant_msg["id"]
 
     async def event_generator():
@@ -418,16 +518,37 @@ async def stream_message(conversation_id: int, chat_request: ChatRequest):
             return f"data: {json.dumps({'stopped': True, 'done': True, 'message_id': assistant_id})}\n\n"
 
         try:
-            async for chunk in service.chat(
-                model=chat_request.model,
-                messages=messages,
-                temperature=chat_request.temperature,
-                context_length=chat_request.context_length,
-                max_tokens=chat_request.max_tokens,
-                stream=True,
-                request_id=request_id,
-                think=_thinking_enabled(),
-            ):
+            if chat_request.provider_id is None:
+                stream_iter = service.chat(
+                    model=chat_request.model,
+                    messages=messages,
+                    temperature=chat_request.temperature,
+                    context_length=chat_request.context_length,
+                    max_tokens=chat_request.max_tokens,
+                    stream=True,
+                    request_id=request_id,
+                    think=_thinking_enabled(),
+                )
+            else:
+                stream_iter = provider_gateway.stream_chat(
+                    provider_id=chat_request.provider_id,
+                    model=chat_request.model,
+                    messages=messages,
+                    temperature=(
+                        float(chat_request.temperature)
+                        if chat_request.temperature is not None
+                        else 0.7
+                    ),
+                    max_tokens=(
+                        int(chat_request.max_tokens)
+                        if chat_request.max_tokens is not None
+                        else 2048
+                    ),
+                    request_id=request_id,
+                    think=_thinking_enabled(),
+                )
+
+            async for chunk in stream_iter:
                 if request_id in _stop_requests:
                     stopped_seen = True
                     break
@@ -501,6 +622,13 @@ async def stream_message(conversation_id: int, chat_request: ChatRequest):
             else:
                 repositories.mark_message_error(assistant_id)
                 yield f"data: {json.dumps({'error': exc.message, 'done': True})}\n\n"
+        except provider_gateway.ProviderError as exc:
+            if request_id in _stop_requests:
+                repositories.mark_message_stopped(assistant_id)
+                yield stopped_event()
+            else:
+                repositories.mark_message_error(assistant_id)
+                yield f"data: {json.dumps({'error': exc.message, 'done': True})}\n\n"
         except Exception as exc:
             if request_id in _stop_requests:
                 repositories.mark_message_stopped(assistant_id)
@@ -544,6 +672,11 @@ async def stop_message(conversation_id: int, stop_request: StopRequest):
             _stop_requests.add(stop_request.request_id)
 
         stopped = await service.stop_stream(stop_request.request_id)
+        try:
+            if await provider_gateway.stop_stream(stop_request.request_id):
+                stopped = True
+        except Exception:
+            pass
 
         if is_streaming and msg is not None:
             repositories.mark_message_stopped(msg["id"])

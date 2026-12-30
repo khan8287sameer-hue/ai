@@ -5,6 +5,7 @@ export interface NavigationItem {
   label: string;
   icon: string;
   href: string;
+  group?: string;
   disabled?: boolean;
   comingSoon?: boolean;
   phase?: number;

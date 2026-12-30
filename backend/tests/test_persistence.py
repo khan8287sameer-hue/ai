@@ -64,7 +64,7 @@ def _chat_payload(request_id, content="Hi there", messages=None):
 # ---------------------------------------------------------------------------
 
 def test_schema_migrations_record_all_versions(isolated_db):
-    assert get_current_version() == 12
+    assert get_current_version() == 20
     assert run_migrations() == []
 
     conn = sqlite3.connect(isolated_db)
@@ -94,6 +94,14 @@ def test_schema_migrations_record_all_versions(isolated_db):
         (10, "local_projects"),
         (11, "task_plans"),
         (12, "cyber_scans"),
+        (13, "vault_and_ai_providers"),
+        (14, "guard_evidence_graph"),
+        (15, "code_security_audit"),
+        (16, "knowledge_rag"),
+        (17, "multi_agent_orchestration"),
+        (18, "mcp_and_playbooks"),
+        (19, "editor_revisions"),
+        (20, "osint_intelligence_centre"),
     ]
     assert "skills" in tables
     assert "knowledge_documents" in tables
@@ -116,7 +124,39 @@ def test_schema_migrations_record_all_versions(isolated_db):
     assert "task_subtasks" in tables
     assert "task_execution_events" in tables
     assert "cyber_scans" in tables
-    assert repositories.get_all_settings()["thinking_enabled"] == "false"
+    for power_pack_table in (
+        "vault_secrets",
+        "vault_audit_events",
+        "ai_providers",
+        "guard_policies",
+        "guard_tasks",
+        "guard_decisions",
+        "sec_assets",
+        "sec_findings",
+        "sec_evidence",
+        "exploration_nodes",
+        "code_scans",
+        "code_scan_findings",
+        "knowledge_chunks",
+        "knowledge_ingest_jobs",
+        "agent_workflows",
+        "agent_jobs",
+        "agent_job_tasks",
+        "agent_job_events",
+        "agent_artifacts",
+        "eval_runs",
+        "eval_results",
+        "mcp_servers",
+        "mcp_tool_calls",
+        "playbooks",
+        "editor_revisions",
+    ):
+        assert power_pack_table in tables
+    all_settings = repositories.get_all_settings()
+    assert all_settings["thinking_enabled"] == "false"
+    assert all_settings["embedding_model"] == "nomic-embed-text"
+    assert all_settings["rag_enabled"] == "true"
+    assert all_settings["rag_top_k"] == "5"
 
 
 def test_upgrade_from_version_3_creates_skills_table(isolated_db):
@@ -149,8 +189,16 @@ def test_upgrade_from_version_3_creates_skills_table(isolated_db):
         (10, "local_projects"),
         (11, "task_plans"),
         (12, "cyber_scans"),
+        (13, "vault_and_ai_providers"),
+        (14, "guard_evidence_graph"),
+        (15, "code_security_audit"),
+        (16, "knowledge_rag"),
+        (17, "multi_agent_orchestration"),
+        (18, "mcp_and_playbooks"),
+        (19, "editor_revisions"),
+        (20, "osint_intelligence_centre"),
     ]
-    assert get_current_version() == 12
+    assert get_current_version() == 20
     assert repositories.get_all_settings()["thinking_enabled"] == "false"
 
     created = repositories.create_skill(

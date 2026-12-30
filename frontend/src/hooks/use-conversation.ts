@@ -84,7 +84,12 @@ export function useConversation() {
   }, []);
 
   const sendMessage = useCallback(
-    async (conversationId: number, content: string, model: string) => {
+    async (
+      conversationId: number,
+      content: string,
+      model: string,
+      providerId?: number | null
+    ) => {
       const trimmed = content.trim();
       if (!trimmed || activeRequestRef.current) return;
 
@@ -182,17 +187,29 @@ export function useConversation() {
       };
 
       try {
+        const streamBody = {
+          request_id: requestId,
+          model,
+          provider_id: providerId ?? null,
+          messages: [...history, { role: "user", content: trimmed }],
+          temperature: 0.7,
+          context_length: 4096,
+          max_tokens: 2048,
+          stream: true,
+        } as {
+          request_id: string;
+          model: string;
+          provider_id: number | null;
+          messages: { role: string; content: string }[];
+          temperature: number;
+          context_length: number;
+          max_tokens: number;
+          stream: boolean;
+        };
+
         await sendConversationMessage(
           conversationId,
-          {
-            request_id: requestId,
-            model,
-            messages: [...history, { role: "user", content: trimmed }],
-            temperature: 0.7,
-            context_length: 4096,
-            max_tokens: 2048,
-            stream: true,
-          },
+          streamBody as Parameters<typeof sendConversationMessage>[1],
           (event: ChatStreamEvent) => {
             if (!isCurrent() || active.stopped || !event.content) return;
             accumulated += event.content;

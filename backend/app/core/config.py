@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
     DEFAULT_MODEL: str = "qwen3.5:4b"
 
+    # Local API protection: reject non-loopback Host headers (DNS rebinding)
+    # and cross-origin browser requests from non-local origins. Loopback
+    # origins on any port are allowed so custom launcher ports work.
+    LOCAL_ORIGIN_GUARD: bool = True
+    AI_REQUEST_TIMEOUT_SECONDS: float = 180.0
+
     # Git workspace. Managed clones are created under GIT_REPOS_ROOT and
     # local-only Git data (credential store, empty hooks folder) lives under
     # GIT_DATA_DIR. Both are relative to the backend working directory and

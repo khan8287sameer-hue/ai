@@ -85,6 +85,10 @@ class ChatRequest(BaseModel):
     model: str = Field(
         ..., description="Model name to use for generation"
     )
+    provider_id: Optional[int] = Field(
+        None,
+        description="Optional AI provider id; when omitted uses local Ollama",
+    )
     messages: List[ChatMessage] = Field(
         ..., min_length=1, description="Conversation history"
     )

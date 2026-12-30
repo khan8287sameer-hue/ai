@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 20
 
 CREATE_TABLES = [
     """
@@ -591,6 +591,692 @@ CREATE_TABLES = [
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
     """,
+    # -------------------------------------------------------------------------
+    # Power Pack: Secrets vault + AI providers (schema v13)
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS vault_secrets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL DEFAULT 'generic'
+            CHECK (kind IN ('api_key', 'token', 'password', 'generic')),
+        ciphertext TEXT NOT NULL,
+        encryption TEXT NOT NULL DEFAULT 'dpapi'
+            CHECK (encryption IN ('dpapi', 'insecure_base64')),
+        last4 TEXT NOT NULL DEFAULT '',
+        hint TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        last_used_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS vault_audit_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        secret_name TEXT NOT NULL,
+        action TEXT NOT NULL,
+        actor TEXT NOT NULL DEFAULT 'local_user',
+        metadata TEXT NOT NULL DEFAULT '{}',
+        prev_hash TEXT NOT NULL DEFAULT '',
+        entry_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS ai_providers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL
+            CHECK (kind IN ('ollama', 'openai', 'anthropic', 'google', 'openrouter', 'groq', 'mistral', 'deepseek', 'xai', 'custom')),
+        base_url TEXT NOT NULL DEFAULT '',
+        secret_name TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        default_model TEXT NOT NULL DEFAULT '',
+        models TEXT NOT NULL DEFAULT '[]',
+        extra_headers TEXT NOT NULL DEFAULT '{}',
+        last_checked_at TEXT,
+        last_status TEXT NOT NULL DEFAULT 'unknown',
+        last_error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    # -------------------------------------------------------------------------
+    # Power Pack: Guard engine, evidence vault, asset/exploration graph (v14)
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS guard_policies (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        description TEXT NOT NULL DEFAULT '',
+        scope TEXT NOT NULL DEFAULT 'global'
+            CHECK (scope IN ('global', 'task', 'scan', 'agent', 'mcp')),
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        allow_network INTEGER NOT NULL DEFAULT 0 CHECK (allow_network IN (0, 1)),
+        allowed_tools TEXT NOT NULL DEFAULT '[]',
+        blocked_tools TEXT NOT NULL DEFAULT '[]',
+        allowed_paths TEXT NOT NULL DEFAULT '[]',
+        require_approval INTEGER NOT NULL DEFAULT 1 CHECK (require_approval IN (0, 1)),
+        max_runtime_seconds INTEGER NOT NULL DEFAULT 300,
+        max_turns INTEGER NOT NULL DEFAULT 20,
+        max_tokens INTEGER NOT NULL DEFAULT 100000,
+        max_requests_per_minute INTEGER NOT NULL DEFAULT 30,
+        rules TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS guard_tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'general',
+        status TEXT NOT NULL DEFAULT 'active'
+            CHECK (status IN ('active', 'paused', 'completed', 'cancelled', 'failed')),
+        policy_id INTEGER REFERENCES guard_policies(id) ON DELETE SET NULL,
+        max_turns INTEGER NOT NULL DEFAULT 20,
+        max_tokens INTEGER NOT NULL DEFAULT 100000,
+        max_runtime_seconds INTEGER NOT NULL DEFAULT 300,
+        max_requests_per_minute INTEGER NOT NULL DEFAULT 30,
+        used_turns INTEGER NOT NULL DEFAULT 0,
+        used_tokens INTEGER NOT NULL DEFAULT 0,
+        request_timestamps TEXT NOT NULL DEFAULT '[]',
+        started_at TEXT,
+        ended_at TEXT,
+        metadata TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS guard_decisions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id INTEGER REFERENCES guard_tasks(id) ON DELETE SET NULL,
+        policy_id INTEGER REFERENCES guard_policies(id) ON DELETE SET NULL,
+        actor TEXT NOT NULL DEFAULT 'system',
+        action_type TEXT NOT NULL,
+        tool_name TEXT NOT NULL DEFAULT '',
+        payload_summary TEXT NOT NULL DEFAULT '',
+        payload_hash TEXT NOT NULL DEFAULT '',
+        decision TEXT NOT NULL CHECK (decision IN ('allow', 'deny', 'require_approval')),
+        reasons TEXT NOT NULL DEFAULT '[]',
+        latency_ms INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS sec_assets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        asset_type TEXT NOT NULL
+            CHECK (asset_type IN ('host', 'service', 'repo', 'file', 'dependency', 'domain', 'package', 'endpoint', 'other')),
+        value TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'manual',
+        metadata TEXT NOT NULL DEFAULT '{}',
+        first_seen TEXT NOT NULL DEFAULT (datetime('now')),
+        last_seen TEXT NOT NULL DEFAULT (datetime('now')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (asset_type, value)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS sec_findings (
+        id TEXT PRIMARY KEY,
+        asset_id INTEGER REFERENCES sec_assets(id) ON DELETE SET NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        severity TEXT NOT NULL DEFAULT 'medium'
+            CHECK (severity IN ('info', 'low', 'medium', 'high', 'critical')),
+        confidence TEXT NOT NULL DEFAULT 'medium'
+            CHECK (confidence IN ('low', 'medium', 'high')),
+        status TEXT NOT NULL DEFAULT 'hypothesis'
+            CHECK (status IN ('hypothesis', 'verified', 'retest', 'resolved', 'false_positive')),
+        domain TEXT NOT NULL DEFAULT 'other',
+        source_tool TEXT NOT NULL DEFAULT '',
+        deduplication_key TEXT NOT NULL UNIQUE,
+        remediation TEXT NOT NULL DEFAULT '',
+        risk_score REAL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        verified_at TEXT,
+        resolved_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS sec_evidence (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        finding_id TEXT NOT NULL REFERENCES sec_findings(id) ON DELETE CASCADE,
+        command TEXT NOT NULL DEFAULT '',
+        reproducible_command TEXT NOT NULL DEFAULT '',
+        tool_name TEXT NOT NULL DEFAULT '',
+        tool_version TEXT NOT NULL DEFAULT '',
+        target TEXT NOT NULL DEFAULT '',
+        exit_code INTEGER,
+        output_excerpt TEXT NOT NULL DEFAULT '',
+        output_sha256 TEXT NOT NULL,
+        stderr_excerpt TEXT NOT NULL DEFAULT '',
+        observed_at TEXT NOT NULL DEFAULT (datetime('now')),
+        metadata TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS exploration_nodes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id TEXT NOT NULL,
+        parent_id INTEGER REFERENCES exploration_nodes(id) ON DELETE SET NULL,
+        node_type TEXT NOT NULL
+            CHECK (node_type IN ('asset', 'intent', 'fact', 'finding', 'hint', 'artifact')),
+        key TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL DEFAULT '',
+        data TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    # -------------------------------------------------------------------------
+    # Power Pack: Code security analysis (schema v15)
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS code_scans (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        project_id INTEGER REFERENCES local_projects(id) ON DELETE SET NULL,
+        target_path TEXT NOT NULL,
+        tools TEXT NOT NULL DEFAULT '[]',
+        allow_network INTEGER NOT NULL DEFAULT 0 CHECK (allow_network IN (0, 1)),
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'awaiting_approval', 'running', 'completed', 'failed', 'cancelled')),
+        approval_id INTEGER,
+        summary TEXT NOT NULL DEFAULT '{}',
+        error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        started_at TEXT,
+        completed_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS code_scan_findings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        scan_id TEXT NOT NULL REFERENCES code_scans(id) ON DELETE CASCADE,
+        fingerprint TEXT NOT NULL,
+        tool TEXT NOT NULL,
+        rule_id TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'sast',
+        severity TEXT NOT NULL DEFAULT 'medium'
+            CHECK (severity IN ('info', 'low', 'medium', 'high', 'critical')),
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        file_path TEXT NOT NULL DEFAULT '',
+        line_start INTEGER,
+        line_end INTEGER,
+        package_name TEXT NOT NULL DEFAULT '',
+        package_version TEXT NOT NULL DEFAULT '',
+        fixed_version TEXT NOT NULL DEFAULT '',
+        cwe TEXT NOT NULL DEFAULT '',
+        cve TEXT NOT NULL DEFAULT '',
+        remediation TEXT NOT NULL DEFAULT '',
+        raw TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'open'
+            CHECK (status IN ('open', 'false_positive', 'resolved', 'accepted')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (scan_id, fingerprint)
+    )
+    """,
+    # -------------------------------------------------------------------------
+    # Power Pack: Knowledge ingestion + chunk embeddings (schema v16)
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS knowledge_chunks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        document_id INTEGER NOT NULL REFERENCES knowledge_documents(id) ON DELETE CASCADE,
+        chunk_index INTEGER NOT NULL,
+        content TEXT NOT NULL,
+        token_estimate INTEGER NOT NULL DEFAULT 0,
+        embedding BLOB,
+        embedding_model TEXT NOT NULL DEFAULT '',
+        embedding_status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (embedding_status IN ('pending', 'embedded', 'unavailable', 'error', 'skipped')),
+        metadata TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (document_id, chunk_index)
+    )
+    """,
+    """
+    CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_chunks_fts USING fts5(
+        content,
+        content='knowledge_chunks',
+        content_rowid='id'
+    )
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS knowledge_chunks_ai AFTER INSERT ON knowledge_chunks BEGIN
+        INSERT INTO knowledge_chunks_fts(rowid, content) VALUES (new.id, new.content);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS knowledge_chunks_ad AFTER DELETE ON knowledge_chunks BEGIN
+        INSERT INTO knowledge_chunks_fts(knowledge_chunks_fts, rowid, content) VALUES ('delete', old.id, old.content);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS knowledge_chunks_au AFTER UPDATE ON knowledge_chunks BEGIN
+        INSERT INTO knowledge_chunks_fts(knowledge_chunks_fts, rowid, content) VALUES ('delete', old.id, old.content);
+        INSERT INTO knowledge_chunks_fts(rowid, content) VALUES (new.id, new.content);
+    END
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS knowledge_ingest_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        document_id INTEGER REFERENCES knowledge_documents(id) ON DELETE CASCADE,
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'running', 'completed', 'partial', 'failed', 'cancelled')),
+        source_name TEXT NOT NULL DEFAULT '',
+        chunks_total INTEGER NOT NULL DEFAULT 0,
+        chunks_done INTEGER NOT NULL DEFAULT 0,
+        error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        completed_at TEXT
+    )
+    """,
+    # -------------------------------------------------------------------------
+    # Power Pack: Multi-agent orchestration + learning lab (schema v17)
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS agent_workflows (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        definition TEXT NOT NULL DEFAULT '{}',
+        is_builtin INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS agent_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        goal TEXT NOT NULL,
+        project_id INTEGER REFERENCES local_projects(id) ON DELETE SET NULL,
+        workflow_id INTEGER REFERENCES agent_workflows(id) ON DELETE SET NULL,
+        provider_id INTEGER REFERENCES ai_providers(id) ON DELETE SET NULL,
+        model TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'queued'
+            CHECK (status IN ('queued', 'running', 'awaiting_approval', 'completed', 'failed', 'cancelled', 'paused')),
+        priority INTEGER NOT NULL DEFAULT 0,
+        budget TEXT NOT NULL DEFAULT '{}',
+        context TEXT NOT NULL DEFAULT '{}',
+        result TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        tokens_in INTEGER NOT NULL DEFAULT 0,
+        tokens_out INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        started_at TEXT,
+        completed_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS agent_job_tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        job_id INTEGER NOT NULL REFERENCES agent_jobs(id) ON DELETE CASCADE,
+        parent_id INTEGER REFERENCES agent_job_tasks(id) ON DELETE SET NULL,
+        agent_id INTEGER REFERENCES agents(id) ON DELETE SET NULL,
+        role TEXT NOT NULL DEFAULT 'worker',
+        title TEXT NOT NULL,
+        instruction TEXT NOT NULL DEFAULT '',
+        tool TEXT NOT NULL DEFAULT 'none'
+            CHECK (tool IN ('none', 'read_file', 'write_file', 'terminal', 'knowledge_search')),
+        tool_input TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'running', 'awaiting_approval', 'completed', 'failed', 'skipped', 'cancelled')),
+        order_index INTEGER NOT NULL DEFAULT 0,
+        depends_on TEXT NOT NULL DEFAULT '[]',
+        output TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        exit_code INTEGER,
+        approval_id INTEGER,
+        tokens_in INTEGER NOT NULL DEFAULT 0,
+        tokens_out INTEGER NOT NULL DEFAULT 0,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        started_at TEXT,
+        completed_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS agent_job_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        job_id INTEGER NOT NULL REFERENCES agent_jobs(id) ON DELETE CASCADE,
+        task_id INTEGER REFERENCES agent_job_tasks(id) ON DELETE SET NULL,
+        event_type TEXT NOT NULL,
+        actor TEXT NOT NULL DEFAULT 'system',
+        summary TEXT NOT NULL DEFAULT '',
+        data TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS agent_artifacts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        job_id INTEGER NOT NULL REFERENCES agent_jobs(id) ON DELETE CASCADE,
+        task_id INTEGER REFERENCES agent_job_tasks(id) ON DELETE SET NULL,
+        kind TEXT NOT NULL DEFAULT 'note'
+            CHECK (kind IN ('note', 'report', 'file_patch', 'diff', 'finding')),
+        path TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL DEFAULT '',
+        sha256 TEXT NOT NULL DEFAULT '',
+        metadata TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS eval_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        dataset TEXT NOT NULL DEFAULT '[]',
+        models TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'running', 'completed', 'failed', 'cancelled')),
+        metrics TEXT NOT NULL DEFAULT '{}',
+        error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        started_at TEXT,
+        completed_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS eval_results (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id INTEGER NOT NULL REFERENCES eval_runs(id) ON DELETE CASCADE,
+        case_index INTEGER NOT NULL,
+        case_name TEXT NOT NULL DEFAULT '',
+        provider_id INTEGER,
+        model TEXT NOT NULL DEFAULT '',
+        prompt TEXT NOT NULL,
+        output TEXT NOT NULL DEFAULT '',
+        latency_ms INTEGER,
+        tokens_in INTEGER,
+        tokens_out INTEGER,
+        error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    # -------------------------------------------------------------------------
+    # Power Pack: MCP servers + playbooks (schema v18)
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS mcp_servers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        description TEXT NOT NULL DEFAULT '',
+        command TEXT NOT NULL,
+        args TEXT NOT NULL DEFAULT '[]',
+        env TEXT NOT NULL DEFAULT '{}',
+        secret_refs TEXT NOT NULL DEFAULT '{}',
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        requires_approval INTEGER NOT NULL DEFAULT 1 CHECK (requires_approval IN (0, 1)),
+        status TEXT NOT NULL DEFAULT 'disconnected'
+            CHECK (status IN ('disconnected', 'connected', 'error')),
+        tools TEXT NOT NULL DEFAULT '[]',
+        last_error TEXT NOT NULL DEFAULT '',
+        last_connected_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS mcp_tool_calls (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        server_id INTEGER NOT NULL REFERENCES mcp_servers(id) ON DELETE CASCADE,
+        tool_name TEXT NOT NULL,
+        arguments TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'pending_approval'
+            CHECK (status IN ('pending_approval', 'approved', 'denied', 'completed', 'failed', 'cancelled')),
+        result TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        approved_at TEXT,
+        executed_at TEXT,
+        completed_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS playbooks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'general',
+        inputs TEXT NOT NULL DEFAULT '[]',
+        steps TEXT NOT NULL DEFAULT '[]',
+        is_builtin INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    # -------------------------------------------------------------------------
+    # Power Pack: Code editor revisions (schema v19)
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS editor_revisions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER NOT NULL REFERENCES local_projects(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        previous_content TEXT NOT NULL DEFAULT '',
+        previous_sha256 TEXT NOT NULL DEFAULT '',
+        new_sha256 TEXT NOT NULL DEFAULT '',
+        action TEXT NOT NULL DEFAULT 'save',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    # -------------------------------------------------------------------------
+    # OSINT Intelligence Centre (schema v20)
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS osint_investigations (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        investigation_type TEXT NOT NULL DEFAULT 'passive'
+            CHECK (investigation_type IN ('passive', 'authorized_active')),
+        target TEXT NOT NULL,
+        target_type TEXT NOT NULL
+            CHECK (target_type IN ('domain', 'ip', 'asn', 'organization', 'repository', 'url', 'certificate_fingerprint', 'hash_ioc')),
+        authorization_status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (authorization_status IN ('pending', 'authorized', 'revoked', 'expired')),
+        scope_definition TEXT NOT NULL DEFAULT '[]',
+        collection_mode TEXT NOT NULL DEFAULT 'passive'
+            CHECK (collection_mode IN ('passive', 'authorized_active')),
+        status TEXT NOT NULL DEFAULT 'draft'
+            CHECK (status IN ('draft', 'active', 'paused', 'completed', 'archived', 'cancelled')),
+        owner TEXT NOT NULL DEFAULT 'user',
+        tags TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        archived_at TEXT,
+        completed_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS osint_collection_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        investigation_id TEXT NOT NULL REFERENCES osint_investigations(id) ON DELETE CASCADE,
+        collector_name TEXT NOT NULL,
+        collector_version TEXT NOT NULL DEFAULT '',
+        target TEXT NOT NULL,
+        target_type TEXT NOT NULL,
+        collection_mode TEXT NOT NULL DEFAULT 'passive',
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'authorized', 'running', 'completed', 'failed', 'cancelled', 'skipped')),
+        authorization_required INTEGER NOT NULL DEFAULT 1 CHECK (authorization_required IN (0, 1)),
+        authorization_granted INTEGER NOT NULL DEFAULT 0 CHECK (authorization_granted IN (0, 1)),
+        authorization_id INTEGER,
+        error TEXT NOT NULL DEFAULT '',
+        result_count INTEGER NOT NULL DEFAULT 0,
+        started_at TEXT,
+        completed_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS osint_entities (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        investigation_id TEXT NOT NULL REFERENCES osint_investigations(id) ON DELETE CASCADE,
+        entity_type TEXT NOT NULL
+            CHECK (entity_type IN ('domain', 'subdomain', 'ip', 'asn', 'organization', 'repository', 'certificate', 'url', 'ioc', 'technology', 'public_source')),
+        entity_value TEXT NOT NULL,
+        normalized_value TEXT NOT NULL DEFAULT '',
+        first_seen TEXT NOT NULL DEFAULT (datetime('now')),
+        last_seen TEXT NOT NULL DEFAULT (datetime('now')),
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+        metadata TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (investigation_id, entity_type, normalized_value)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS osint_relationships (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        investigation_id TEXT NOT NULL REFERENCES osint_investigations(id) ON DELETE CASCADE,
+        source_entity_id INTEGER NOT NULL REFERENCES osint_entities(id) ON DELETE CASCADE,
+        target_entity_id INTEGER NOT NULL REFERENCES osint_entities(id) ON DELETE CASCADE,
+        relationship_type TEXT NOT NULL DEFAULT 'associated_with',
+        evidence TEXT NOT NULL DEFAULT '{}',
+        confidence TEXT NOT NULL DEFAULT 'medium'
+            CHECK (confidence IN ('low', 'medium', 'high')),
+        source TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (investigation_id, source_entity_id, target_entity_id, relationship_type)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS osint_observations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        investigation_id TEXT NOT NULL REFERENCES osint_investigations(id) ON DELETE CASCADE,
+        collection_job_id INTEGER REFERENCES osint_collection_jobs(id) ON DELETE SET NULL,
+        entity_id INTEGER REFERENCES osint_entities(id) ON DELETE SET NULL,
+        observation_type TEXT NOT NULL DEFAULT 'raw',
+        raw_observation TEXT NOT NULL DEFAULT '',
+        normalized_observation TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT '',
+        source_url TEXT DEFAULT '',
+        collector_name TEXT NOT NULL DEFAULT '',
+        collector_version TEXT NOT NULL DEFAULT '',
+        confidence TEXT NOT NULL DEFAULT 'medium'
+            CHECK (confidence IN ('low', 'medium', 'high')),
+        verification_status TEXT NOT NULL DEFAULT 'unverified'
+            CHECK (verification_status IN ('unverified', 'verified', 'false_positive', 'conflicting')),
+        evidence_hash TEXT DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS osint_evidence_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        investigation_id TEXT NOT NULL REFERENCES osint_investigations(id) ON DELETE CASCADE,
+        observation_id INTEGER REFERENCES osint_observations(id) ON DELETE SET NULL,
+        evidence_type TEXT NOT NULL DEFAULT 'record',
+        original_observation TEXT NOT NULL DEFAULT '',
+        normalized_observation TEXT NOT NULL DEFAULT '',
+        file_path TEXT DEFAULT '',
+        content_hash TEXT NOT NULL DEFAULT '',
+        source_url TEXT DEFAULT '',
+        collected_at TEXT NOT NULL DEFAULT (datetime('now')),
+        collector_name TEXT NOT NULL DEFAULT '',
+        tags TEXT NOT NULL DEFAULT '[]',
+        confidence TEXT NOT NULL DEFAULT 'medium'
+            CHECK (confidence IN ('low', 'medium', 'high')),
+        verification_state TEXT NOT NULL DEFAULT 'unverified'
+            CHECK (verification_state IN ('unverified', 'verified', 'false_positive', 'conflicting')),
+        related_entities TEXT NOT NULL DEFAULT '[]',
+        metadata TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS osint_monitoring_rules (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        investigation_id TEXT NOT NULL REFERENCES osint_investigations(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        target TEXT NOT NULL,
+        target_type TEXT NOT NULL,
+        schedule_cron TEXT NOT NULL DEFAULT '0 */6 * * *',
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        collectors TEXT NOT NULL DEFAULT '[]',
+        change_detection INTEGER NOT NULL DEFAULT 1 CHECK (change_detection IN (0, 1)),
+        notification_enabled INTEGER NOT NULL DEFAULT 0 CHECK (notification_enabled IN (0, 1)),
+        last_run_at TEXT,
+        next_run_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS osint_monitoring_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        monitoring_rule_id INTEGER NOT NULL REFERENCES osint_monitoring_rules(id) ON DELETE CASCADE,
+        event_type TEXT NOT NULL DEFAULT 'change_detected'
+            CHECK (event_type IN ('change_detected', 'new_observation', 'collection_error', 'no_change')),
+        description TEXT NOT NULL DEFAULT '',
+        entity_type TEXT DEFAULT '',
+        entity_value TEXT DEFAULT '',
+        previous_value TEXT DEFAULT '',
+        current_value TEXT DEFAULT '',
+        collected_at TEXT NOT NULL DEFAULT (datetime('now')),
+        notification_sent INTEGER NOT NULL DEFAULT 0 CHECK (notification_sent IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS osint_provider_configs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        provider_name TEXT NOT NULL UNIQUE,
+        provider_type TEXT NOT NULL DEFAULT 'passive'
+            CHECK (provider_type IN ('passive', 'active', 'threat_intel', 'certificate_transparency')),
+        base_url TEXT DEFAULT '',
+        api_key_secret_name TEXT DEFAULT '',
+        rate_limit_per_minute INTEGER NOT NULL DEFAULT 60,
+        timeout_seconds INTEGER NOT NULL DEFAULT 30,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        health_status TEXT NOT NULL DEFAULT 'unknown'
+            CHECK (health_status IN ('healthy', 'unhealthy', 'unknown', 'rate_limited')),
+        last_checked_at TEXT,
+        last_error TEXT NOT NULL DEFAULT '',
+        usage_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS osint_audit_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        investigation_id TEXT REFERENCES osint_investigations(id) ON DELETE SET NULL,
+        actor TEXT NOT NULL DEFAULT 'user',
+        action_type TEXT NOT NULL,
+        target_type TEXT DEFAULT '',
+        target_value TEXT DEFAULT '',
+        decision TEXT NOT NULL DEFAULT 'allow'
+            CHECK (decision IN ('allow', 'deny', 'require_approval')),
+        reasons TEXT NOT NULL DEFAULT '[]',
+        metadata TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
 ]
 
 # Indexes for performance
@@ -668,6 +1354,63 @@ CREATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_task_subtasks_approval_id ON task_subtasks(approval_id)",
     "CREATE INDEX IF NOT EXISTS idx_task_execution_events_plan_id ON task_execution_events(plan_id)",
     "CREATE INDEX IF NOT EXISTS idx_task_execution_events_created_at ON task_execution_events(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_vault_audit_events_secret ON vault_audit_events(secret_name)",
+    "CREATE INDEX IF NOT EXISTS idx_vault_audit_events_created_at ON vault_audit_events(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_ai_providers_enabled ON ai_providers(enabled)",
+    "CREATE INDEX IF NOT EXISTS idx_guard_policies_scope ON guard_policies(scope)",
+    "CREATE INDEX IF NOT EXISTS idx_guard_tasks_status ON guard_tasks(status)",
+    "CREATE INDEX IF NOT EXISTS idx_guard_decisions_task_id ON guard_decisions(task_id)",
+    "CREATE INDEX IF NOT EXISTS idx_guard_decisions_created_at ON guard_decisions(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_guard_decisions_decision ON guard_decisions(decision)",
+    "CREATE INDEX IF NOT EXISTS idx_sec_findings_status ON sec_findings(status)",
+    "CREATE INDEX IF NOT EXISTS idx_sec_findings_severity ON sec_findings(severity)",
+    "CREATE INDEX IF NOT EXISTS idx_sec_findings_asset_id ON sec_findings(asset_id)",
+    "CREATE INDEX IF NOT EXISTS idx_sec_findings_domain ON sec_findings(domain)",
+    "CREATE INDEX IF NOT EXISTS idx_sec_evidence_finding_id ON sec_evidence(finding_id)",
+    "CREATE INDEX IF NOT EXISTS idx_exploration_nodes_run_id ON exploration_nodes(run_id)",
+    "CREATE INDEX IF NOT EXISTS idx_exploration_nodes_parent_id ON exploration_nodes(parent_id)",
+    "CREATE INDEX IF NOT EXISTS idx_code_scans_status ON code_scans(status)",
+    "CREATE INDEX IF NOT EXISTS idx_code_scans_project_id ON code_scans(project_id)",
+    "CREATE INDEX IF NOT EXISTS idx_code_scans_created_at ON code_scans(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_code_scan_findings_scan_id ON code_scan_findings(scan_id)",
+    "CREATE INDEX IF NOT EXISTS idx_code_scan_findings_severity ON code_scan_findings(severity)",
+    "CREATE INDEX IF NOT EXISTS idx_code_scan_findings_fingerprint ON code_scan_findings(fingerprint)",
+    "CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_document_id ON knowledge_chunks(document_id)",
+    "CREATE INDEX IF NOT EXISTS idx_knowledge_ingest_jobs_document_id ON knowledge_ingest_jobs(document_id)",
+    "CREATE INDEX IF NOT EXISTS idx_knowledge_ingest_jobs_status ON knowledge_ingest_jobs(status)",
+    "CREATE INDEX IF NOT EXISTS idx_agent_jobs_status ON agent_jobs(status)",
+    "CREATE INDEX IF NOT EXISTS idx_agent_jobs_created_at ON agent_jobs(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_agent_job_tasks_job_id ON agent_job_tasks(job_id)",
+    "CREATE INDEX IF NOT EXISTS idx_agent_job_tasks_status ON agent_job_tasks(status)",
+    "CREATE INDEX IF NOT EXISTS idx_agent_job_events_job_id ON agent_job_events(job_id)",
+    "CREATE INDEX IF NOT EXISTS idx_agent_job_events_created_at ON agent_job_events(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_agent_artifacts_job_id ON agent_artifacts(job_id)",
+    "CREATE INDEX IF NOT EXISTS idx_eval_runs_status ON eval_runs(status)",
+    "CREATE INDEX IF NOT EXISTS idx_eval_results_run_id ON eval_results(run_id)",
+    "CREATE INDEX IF NOT EXISTS idx_mcp_tool_calls_server_id ON mcp_tool_calls(server_id)",
+    "CREATE INDEX IF NOT EXISTS idx_mcp_tool_calls_status ON mcp_tool_calls(status)",
+    "CREATE INDEX IF NOT EXISTS idx_editor_revisions_project_path ON editor_revisions(project_id, path)",
+    # OSINT Intelligence Centre indexes (schema v20)
+    "CREATE INDEX IF NOT EXISTS idx_osint_investigations_status ON osint_investigations(status)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_investigations_target ON osint_investigations(target)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_investigations_target_type ON osint_investigations(target_type)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_investigations_created_at ON osint_investigations(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_collection_jobs_investigation_id ON osint_collection_jobs(investigation_id)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_collection_jobs_status ON osint_collection_jobs(status)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_entities_investigation_id ON osint_entities(investigation_id)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_entities_type_value ON osint_entities(entity_type, normalized_value)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_relationships_investigation_id ON osint_relationships(investigation_id)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_relationships_source_entity ON osint_relationships(source_entity_id)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_relationships_target_entity ON osint_relationships(target_entity_id)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_observations_investigation_id ON osint_observations(investigation_id)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_observations_entity_id ON osint_observations(entity_id)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_observations_source ON osint_observations(source)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_evidence_investigation_id ON osint_evidence_items(investigation_id)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_monitoring_rules_investigation_id ON osint_monitoring_rules(investigation_id)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_monitoring_rules_enabled ON osint_monitoring_rules(enabled)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_monitoring_events_rule_id ON osint_monitoring_events(monitoring_rule_id)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_provider_configs_enabled ON osint_provider_configs(enabled)",
+    "CREATE INDEX IF NOT EXISTS idx_osint_audit_events_investigation_id ON osint_audit_events(investigation_id)",
 ]
 
 # FTS5 virtual tables for search
@@ -816,6 +1559,9 @@ INSERT_DEFAULT_SETTINGS = [
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('streaming_enabled', 'true')",
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('memory_retrieval_enabled', 'true')",
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('thinking_enabled', 'false')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('embedding_model', 'nomic-embed-text')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('rag_enabled', 'true')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('rag_top_k', '5')",
 ]
 
 # Ordered migration history. The last entry must match SCHEMA_VERSION.
@@ -832,6 +1578,14 @@ SCHEMA_MIGRATIONS = [
     (10, "local_projects"),
     (11, "task_plans"),
     (12, "cyber_scans"),
+    (13, "vault_and_ai_providers"),
+    (14, "guard_evidence_graph"),
+    (15, "code_security_audit"),
+    (16, "knowledge_rag"),
+    (17, "multi_agent_orchestration"),
+    (18, "mcp_and_playbooks"),
+    (19, "editor_revisions"),
+    (20, "osint_intelligence_centre"),
 ]
 
 INSERT_SCHEMA_VERSION = [

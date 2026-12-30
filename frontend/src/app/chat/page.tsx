@@ -43,6 +43,10 @@ import {
   rejectTerminalApproval,
   cancelTerminalApproval,
 } from "@/lib/api";
+import {
+  getChatModelOptions,
+  type ChatModelOption,
+} from "@/lib/providers";
 import { TerminalPanel } from "@/components/terminal/TerminalPanel";
 
 function readConversationIdFromUrl(): number | null {
@@ -173,6 +177,13 @@ export default function ChatPage() {
   );
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [selectedModel, setSelectedModel] = useState<string>("qwen3.5:4b");
+  const [chatModelOptions, setChatModelOptions] = useState<ChatModelOption[]>(
+    []
+  );
+  const [selectedProviderId, setSelectedProviderId] = useState<
+    number | null
+  >(null);
+  const [chatModelsLoading, setChatModelsLoading] = useState(false);
   const [activeConversationId, setActiveConversationId] = useState<
     number | null
   >(null);
@@ -240,6 +251,26 @@ export default function ChatPage() {
         if (mounted) setAvailableModels([]);
       });
 
+    setChatModelsLoading(true);
+    getChatModelOptions()
+      .then((res) => {
+        if (!mounted) return;
+        setChatModelOptions(res.models);
+        // Default to Ollama provider (provider_id null) if nothing selected yet.
+        if (selectedProviderId === null) {
+          const ollamaOption = res.models.find((m) => m.provider_id === null);
+          if (ollamaOption) {
+            setSelectedModel(ollamaOption.model);
+          }
+        }
+      })
+      .catch(() => {
+        if (mounted) setChatModelOptions([]);
+      })
+      .finally(() => {
+        if (mounted) setChatModelsLoading(false);
+      });
+
     const restoreFromUrl = async () => {
       const id = readConversationIdFromUrl();
       if (id === null || !mounted) return;
@@ -300,7 +331,12 @@ export default function ChatPage() {
       }
     }
 
-    await sendMessage(conversationId, trimmed, effectiveModel);
+    await sendMessage(
+      conversationId,
+      trimmed,
+      effectiveModel,
+      selectedProviderId
+    );
     void loadConversations();
   };
 
@@ -559,13 +595,67 @@ export default function ChatPage() {
             <span className="text-3xl font-mono font-bold text-text-primary">{tokenCount.toLocaleString()}</span>
             <p className="mt-1 text-[10px] text-text-muted uppercase tracking-wider">characters</p>
           </SectionCard>
-          <SectionCard title="Model" accent="purple" padded={false} className="p-5">
-            <span className="text-3xl font-mono font-bold text-text-primary">
-              {effectiveModel.split(":")[0]}
-            </span>
-            <p className="mt-1 text-[10px] text-text-muted uppercase tracking-wider">
-              {ollamaConnected ? "connected" : "offline"}
-            </p>
+          <SectionCard title="Model & Provider" accent="purple" padded={false} className="p-5">
+            <div className="flex flex-col gap-2">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                Provider
+              </label>
+              <select
+                value={String(selectedProviderId ?? "")}
+                onChange={(e) => {
+                  setSelectedProviderId(
+                    e.target.value === "" ? null : Number(e.target.value)
+                  );
+                }}
+                className="w-full rounded-lg border border-border bg-black-deep px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-neon-green disabled:opacity-50"
+                disabled={isTyping || chatModelsLoading}
+              >
+                <option value="">
+                  Ollama (local)
+                </option>
+                {chatModelOptions
+                  .filter((m) => m.provider_id !== null)
+                  .map((m) => (
+                    <option key={m.provider_id} value={String(m.provider_id)}>
+                      {m.provider_name} ({m.kind})
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-2">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                Model
+              </label>
+              <select
+                value={effectiveModel}
+                onChange={(e) => {
+                  setSelectedModel(e.target.value);
+                  // When a model is picked, try to resolve its provider.
+                  const opt = chatModelOptions.find((m) => m.model === e.target.value);
+                  setSelectedProviderId(opt ? opt.provider_id : null);
+                }}
+                className="w-full rounded-lg border border-border bg-black-deep px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-neon-green disabled:opacity-50"
+                disabled={isTyping || chatModelsLoading}
+              >
+                {chatModelOptions
+                  .filter(
+                    (m) =>
+                      selectedProviderId === null
+                        ? m.provider_id === null
+                        : m.provider_id === selectedProviderId
+                  )
+                  .map((m) => (
+                    <option key={`${m.provider_id}-${m.model}`} value={m.model}>
+                      {m.label}
+                    </option>
+                  ))}
+              </select>
+              <p className="mt-1 text-[10px] text-text-muted uppercase tracking-wider">
+                {selectedProviderId === null
+                  ? "Local · fully private"
+                  : "Hosted provider · API key in Vault"}
+              </p>
+            </div>
           </SectionCard>
           <SectionCard title="Status" accent="orange" padded={false} className="p-5">
             <span className={`text-3xl font-mono font-bold ${isTyping ? "text-viz-orange" : "text-neon-green"}`}>

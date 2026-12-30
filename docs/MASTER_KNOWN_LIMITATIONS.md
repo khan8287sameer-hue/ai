@@ -10,52 +10,42 @@ Terminal processes run with the current user token. The command guard is textual
 
 **Mitigation:** All commands require explicit human approval. Workspace roots are restricted. Child environment is stripped.
 
-### 2. No Agent Orchestration Engine
-Agents exist as configuration records only. No orchestration engine to assign tasks, track execution, or coordinate multi-agent workflows.
+### 2. Agent Orchestration (powered by provider availability)
+Multi-agent orchestration (planner → workers → guard/approval → artifacts) is implemented, but job execution requires a reachable AI provider (local Ollama or a configured hosted provider with API key). If no provider/model is reachable, jobs and eval runs fail with clear errors — never fabricated outputs.
 
-**Mitigation:** Manual terminal commands and manual approval workflow.
+**Mitigation:** Configure Ollama (`ollama pull qwen3.5:4b`) or add an API key in AI Providers.
 
-### 3. No Real Vulnerability Scanning
-No vulnerability scanning tools are integrated. The cybersecurity schema exists but no actual scanning tools (Nmap, Nuclei, etc.) are wired up.
+### 3. Code Security Analysis (tool-dependent)
+Code audit scans real local projects using only installed tools (bandit, semgrep, gitleaks, pip-audit, npm audit, trivy detected via `shutil.which`). Nothing is auto-installed. Network tools (pip-audit/npm/trivy) require explicit "Allow network" consent. Honest errors when no tools are installed — no fabricated findings.
 
-**Mitigation:** Manual terminal commands can be used with approved tools.
+**Mitigation:** Install tools manually (e.g. `pip install bandit semgrep gitleaks`) and refresh the tools list.
 
-### 4. No Knowledge Ingestion Pipeline
-No document upload, text extraction, chunking, or embedding pipeline. Knowledge base is manually populated.
-
-**Mitigation:** Manual knowledge document creation through UI.
-
-### 5. No Memory Retrieval Integration
-Memory entries exist but are not automatically retrieved as conversation context.
-
-**Impact:** Memory is stored but not used contextually in chat.
-
-### 6. Windows-Only PTY Sessions
+### 4. Windows-Only PTY Sessions
 Terminal sessions use Windows ConPTY (pywinpty). Non-Windows hosts cannot open real PTY sessions.
 
 **Mitigation:** Reports 501 (unsupported) on non-Windows hosts.
 
-### 7. No Real Vulnerability Scanning Tools
-No Nmap, Nessus, OpenVAS, or similar vulnerability scanners integrated.
-
-**Mitigation:** Manual terminal commands can use installed tools.
-
-### 8. No Agent Orchestration Engine
-No multi-agent orchestration. Agents are configuration records only.
-
-**Mitigation:** Manual terminal commands and manual approval workflow.
-
-### 9. Terminal Limitations
+### 5. Terminal Limitations
 - PowerShell Start-Sleep may not respond immediately to CTRL_BREAK
 - WebSocket streaming may have timing issues under high load
 - PTY escape sequence tracking is heuristic-based
 
 **Mitigation:** Ctrl+C fallback, timeout-based cancellation
 
-### 10. No AI Model Training/Fine-Tuning
+### 6. No AI Model Training/Fine-Tuning
 The local Ollama model is used for inference only. No fine-tuning or training capabilities.
 
 **Mitigation:** Manual model selection and configuration.
+
+### 7. Local-only network
+Hosted provider calls go to the provider endpoint you configure (OpenAI/Anthropic/Google/etc.). No automatic external calls without explicit user approval. Loopback-only CORS and Origin/Host guard protect the local API.
+
+**Mitigation:** Add keys in AI Providers; network vulnerability lookups are opt-in.
+
+### 8. No accessibility compliance
+No WCAG/ARIA accessibility audit yet.
+
+**Mitigation:** Keyboard navigation works; use browser zoom.
 
 ## Known Bugs
 

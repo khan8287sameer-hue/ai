@@ -1,0 +1,132 @@
+# Offline bundled Semgrep rules for elevyn.log code audit (SAST).
+#
+# These rules are intentionally small and dependency-free so they can run
+# completely offline with `semgrep scan --config <this file>`. They cover
+# common Python security issues. Nothing here is network-dependent.
+#
+# Schema v19: the file is referenced by code_audit.build_tool_command as
+# Path(__file__).parent / "rules" / "semgrep_local.yml".
+
+rules:
+  # ---------------------------------------------------------------------------
+  # Dangerous dynamic evaluation
+  # ---------------------------------------------------------------------------
+  - id: python.eval.call
+    languages: [python]
+    pattern: eval($X)
+    message: "Use of eval() is dangerous; it executes arbitrary code."
+    severity: ERROR
+    metadata:
+      cwe: "CWE-95"
+      owasp: "A03:2021 - Injection"
+      references: ["https://cwe.mitre.org/data/definitions/95.html"]
+
+  - id: python.exec.call
+    languages: [python]
+    pattern: exec($X)
+    message: "Use of exec() is dangerous; it executes arbitrary code."
+    severity: ERROR
+    metadata:
+      cwe: "CWE-95"
+      owasp: "A03:2021 - Injection"
+      references: ["https://cwe.mitre.org/data/definitions/95.html"]
+
+  # ---------------------------------------------------------------------------
+  # Shell execution
+  # ---------------------------------------------------------------------------
+  - id: python.shell-true
+    languages: [python]
+    pattern-either:
+      - pattern: subprocess.run($ARGS, shell=True)
+      - pattern: subprocess.Popen($ARGS, shell=True)
+      - pattern: os.system($CMD)
+    message: "Avoid shell=True / os.system(); pass an argument list and validate inputs."
+    severity: ERROR
+    metadata:
+      cwe: "CWE-78"
+      owasp: "A03:2021 - Injection"
+      references: ["https://cwe.mitre.org/data/definitions/78.html"]
+
+  # ---------------------------------------------------------------------------
+  # Insecure deserialization
+  # ---------------------------------------------------------------------------
+  - id: python.pickle-loads
+    languages: [python]
+    pattern: pickle.loads($X)
+    message: "Avoid pickle on untrusted data; use JSON or another safe serialization format."
+    severity: WARNING
+    metadata:
+      cwe: "CWE-502"
+      references: ["https://cwe.mitre.org/data/definitions/502.html"]
+
+  - id: python.yaml-load
+    languages: [python]
+    pattern: yaml.load($X)
+    message: "Avoid yaml.load(); use yaml.safe_load() instead."
+    severity: WARNING
+    metadata:
+      cwe: "CWE-502"
+      references: ["https://cwe.mitre.org/data/definitions/502.html"]
+
+  # ---------------------------------------------------------------------------
+  # Weak cryptographic hashes
+  # ---------------------------------------------------------------------------
+  - id: python.weak-hash-md5-sha1
+    languages: [python]
+    pattern-either:
+      - pattern: hashlib.md5($X)
+      - pattern: hashlib.sha1($X)
+    message: "Avoid MD5/SHA1 for security-sensitive hashing; use SHA-256 or stronger."
+    severity: WARNING
+    metadata:
+      cwe: "CWE-327"
+      references: ["https://cwe.mitre.org/data/definitions/327.html"]
+
+  # ---------------------------------------------------------------------------
+  # Disabled TLS verification
+  # ---------------------------------------------------------------------------
+  - id: python.requests-verify-false
+    languages: [python]
+    pattern-either:
+      - pattern: requests.get($URL, verify=False)
+      - pattern: requests.post($URL, verify=False)
+      - pattern: requests.put($URL, verify=False)
+      - pattern: requests.delete($URL, verify=False)
+      - pattern: requests.patch($URL, verify=False)
+      - pattern: requests.head($URL, verify=False)
+      - pattern: requests.options($URL, verify=False)
+    message: "Disable TLS certificate verification (verify=False) exposes traffic to MITM attacks."
+    severity: ERROR
+    metadata:
+      cwe: "CWE-295"
+      references: ["https://cwe.mitre.org/data/definitions/295.html"]
+
+  # ---------------------------------------------------------------------------
+  # Hardcoded password assignment
+  # ---------------------------------------------------------------------------
+  - id: python.hardcoded-password
+    languages: [python]
+    pattern-either:
+      - pattern: $PASS = "..."
+      - pattern: $PASS = '...'
+    message: "Possible hardcoded password; move credentials to environment variables or a secrets manager."
+    severity: WARNING
+    metavariable-regex:
+      $PASS: .*[Pp]ass(?:word|wd).*
+    metadata:
+      cwe: "CWE-798"
+      references: ["https://cwe.mitre.org/data/definitions/798.html"]
+
+  # ---------------------------------------------------------------------------
+  # Flask debug mode
+  # ---------------------------------------------------------------------------
+  - id: python.flask-debug-true
+    languages: [python]
+    pattern-either:
+      - pattern: app.run(debug=True)
+      - pattern: application.run(debug=True)
+    message: "Flask debug mode enabled; do not run with debug=True in production."
+    severity: WARNING
+    metadata:
+      cwe: "CWE-489"
+      references: ["https://cwe.mitre.org/data/definitions/489.html"]
