@@ -58,6 +58,7 @@ import {
 } from "@/lib/terminal";
 import { cn } from "@/lib/utils";
 import { TerminalPanel } from "@/components/terminal/TerminalPanel";
+import { VpnToggleCard } from "@/components/vpn/VpnToggleCard";
 
 function messageOf(err: unknown, fallback: string): string {
   return toErrorMessage(err, fallback);
@@ -577,6 +578,8 @@ export default function HomePage() {
               onOpenNotifications={() => setNotificationsOpen(true)}
               onOpenApprovals={() => setApprovalsOpen(true)}
             />
+
+            <VpnToggleCard />
 
             <TerminalPanel title="Terminal" height="h-64" collapsible />
 

@@ -54,7 +54,8 @@ def _create_investigation(client, **overrides):
 
 
 def test_schema_version_is_20(db):
-    assert get_current_version() == 20
+    # OSINT landed in v20; VPN (v21) since superseded it.
+    assert get_current_version() >= 20
 
 
 def test_create_and_get_investigation(client):

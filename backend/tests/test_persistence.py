@@ -64,7 +64,7 @@ def _chat_payload(request_id, content="Hi there", messages=None):
 # ---------------------------------------------------------------------------
 
 def test_schema_migrations_record_all_versions(isolated_db):
-    assert get_current_version() == 20
+    assert get_current_version() == 21
     assert run_migrations() == []
 
     conn = sqlite3.connect(isolated_db)
@@ -102,6 +102,7 @@ def test_schema_migrations_record_all_versions(isolated_db):
         (18, "mcp_and_playbooks"),
         (19, "editor_revisions"),
         (20, "osint_intelligence_centre"),
+        (21, "vpn_peers"),
     ]
     assert "skills" in tables
     assert "knowledge_documents" in tables
@@ -197,8 +198,9 @@ def test_upgrade_from_version_3_creates_skills_table(isolated_db):
         (18, "mcp_and_playbooks"),
         (19, "editor_revisions"),
         (20, "osint_intelligence_centre"),
+        (21, "vpn_peers"),
     ]
-    assert get_current_version() == 20
+    assert get_current_version() == 21
     assert repositories.get_all_settings()["thinking_enabled"] == "false"
 
     created = repositories.create_skill(

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { PlugZap, Terminal, Menu } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { getRuntimeStatus } from "@/lib/api";
+import { VpnHeaderButton } from "@/components/vpn/VpnHeaderButton";
 
 interface HeaderProps {
   sectionTitle: string;
@@ -65,6 +66,7 @@ export function Header({
       </div>
 
       <div className="flex shrink-0 items-center gap-2 md:gap-4">
+        <VpnHeaderButton />
         {showConnection && (
           <div className="flex items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-graphite/50 px-3 py-1.5">
             <PlugZap className="h-3 w-3 text-text-muted" />

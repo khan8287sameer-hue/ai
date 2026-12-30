@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 
 CREATE_TABLES = [
     """
@@ -1277,6 +1277,24 @@ CREATE_TABLES = [
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
     """,
+    # -------------------------------------------------------------------------
+    # Custom VPN (WireGuard-based control plane, schema v21)
+    # Private keys NEVER stored here — only in the encrypted Secrets Vault.
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS vpn_peers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        public_key TEXT NOT NULL,
+        allowed_ips TEXT NOT NULL DEFAULT '10.8.0.2/32',
+        endpoint TEXT NOT NULL DEFAULT '',
+        persistent_keepalive INTEGER NOT NULL DEFAULT 25,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        last_handshake_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
 ]
 
 # Indexes for performance
@@ -1411,6 +1429,7 @@ CREATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_osint_monitoring_events_rule_id ON osint_monitoring_events(monitoring_rule_id)",
     "CREATE INDEX IF NOT EXISTS idx_osint_provider_configs_enabled ON osint_provider_configs(enabled)",
     "CREATE INDEX IF NOT EXISTS idx_osint_audit_events_investigation_id ON osint_audit_events(investigation_id)",
+    "CREATE INDEX IF NOT EXISTS idx_vpn_peers_enabled ON vpn_peers(enabled)",
 ]
 
 # FTS5 virtual tables for search
@@ -1562,6 +1581,12 @@ INSERT_DEFAULT_SETTINGS = [
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('embedding_model', 'nomic-embed-text')",
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('rag_enabled', 'true')",
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('rag_top_k', '5')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('vpn_enabled', 'false')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('vpn_interface', 'elevyn')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('vpn_listen_port', '51820')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('vpn_address', '10.8.0.1/24')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('vpn_dns', '1.1.1.1')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('vpn_public_endpoint', '')",
 ]
 
 # Ordered migration history. The last entry must match SCHEMA_VERSION.
@@ -1586,6 +1611,7 @@ SCHEMA_MIGRATIONS = [
     (18, "mcp_and_playbooks"),
     (19, "editor_revisions"),
     (20, "osint_intelligence_centre"),
+    (21, "vpn_peers"),
 ]
 
 INSERT_SCHEMA_VERSION = [

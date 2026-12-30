@@ -44,6 +44,7 @@ from app.api.cybersecurity import router as cybersecurity_router
 from app.api.osint import router as osint_router
 from app.api.artex import proxy_router as artex_proxy_router
 from app.api.artex import router as artex_router
+from app.api.vpn import router as vpn_router
 from app.api.providers import router as providers_router
 from app.api.guard import router as guard_router
 from app.api.evidence import router as evidence_router
@@ -298,6 +299,9 @@ app.include_router(osint_router, prefix="/api")
 
 # ARTEX integration (vendored local service; loopback only)
 app.include_router(artex_router, prefix="/api")
+
+# Custom VPN (WireGuard control plane)
+app.include_router(vpn_router, prefix="/api")
 # ARTEX same-origin console proxy (no prefix; catch-all registered last)
 app.include_router(artex_proxy_router)
 
