@@ -28,32 +28,40 @@ def isolated_db(tmp_path, monkeypatch):
     close_connection()
 
 
-def test_academy_schema_v24_and_upgrade_from_v23(tmp_path, monkeypatch):
+def test_academy_schema_v25_and_upgrade_from_v24(tmp_path, monkeypatch):
     db_path = tmp_path / "academy_migration.db"
     monkeypatch.setattr(settings, "DATABASE_PATH", str(db_path))
     close_connection()
     initialize_database()
-    assert get_current_version() == 24
+    assert get_current_version() == 25
     try:
-        # Simulate a version-23 database: remove the v24 rows and tables.
+        # Simulate a version-24 database: remove the v25 rows and tables.
         conn = sqlite3.connect(db_path)
         try:
-            conn.execute("DELETE FROM schema_migrations WHERE version = 24")
+            conn.execute("DELETE FROM schema_migrations WHERE version = 25")
             for table in (
-                "academy_progress",
-                "academy_bookmarks",
-                "academy_recently_viewed",
-                "academy_tours",
-                "academy_onboarding",
+                "cases",
+                "case_items",
+                "case_timeline_events",
+                "reports",
+                "audit_chain_events",
+                "automation_schedules",
+                "automation_triggers",
+                "playbook_runs",
+                "prompt_templates",
+                "webhook_endpoints",
+                "webhook_deliveries",
+                "plugin_registry",
+                "backup_records",
             ):
-                conn.execute(f"DROP TABLE {table}")
+                conn.execute(f"DROP TABLE IF EXISTS {table}")
             conn.commit()
         finally:
             conn.close()
         close_connection()
         applied = run_migrations()
-        assert applied == [(24, "academy_state")]
-        assert get_current_version() == 24
+        assert applied == [(25, "platform_power_upgrade")]
+        assert get_current_version() == 25
         conn = sqlite3.connect(db_path)
         try:
             tables = {

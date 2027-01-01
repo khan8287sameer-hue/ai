@@ -58,6 +58,15 @@ from app.api.editor import router as editor_router
 from app.api.mcp import router as mcp_router
 from app.api.diagnostics import router as diagnostics_router
 from app.api.playbooks import router as playbooks_router
+# Platform Power Upgrade APIs (v25)
+from app.api.cases import router as cases_router
+from app.api.reports import router as reports_router
+from app.api.audit_chain import router as audit_chain_router
+from app.api.automation import router as automation_router
+from app.api.prompts import router as prompts_router
+from app.api.webhooks import router as webhooks_router
+from app.api.plugins import router as plugins_router
+from app.api.backup_records import router as backup_records_router
 from app.db.migrations import initialize_database
 from app.core.config import settings
 from app.services import system_service, terminal_sessions
@@ -309,6 +318,17 @@ app.include_router(artex_router, prefix="/api")
 app.include_router(vpn_router, prefix="/api")
 # Universal Tools & Skills capability registry
 app.include_router(capabilities_router, prefix="/api")
+
+# Platform Power Upgrade APIs (v25)
+app.include_router(cases_router, prefix="/api")
+app.include_router(reports_router, prefix="/api")
+app.include_router(audit_chain_router, prefix="/api")
+app.include_router(automation_router, prefix="/api")
+app.include_router(prompts_router, prefix="/api")
+app.include_router(webhooks_router, prefix="/api")
+app.include_router(plugins_router, prefix="/api")
+app.include_router(backup_records_router, prefix="/api")
+
 # ARTEX same-origin console proxy (no prefix; catch-all registered last)
 app.include_router(artex_proxy_router)
 

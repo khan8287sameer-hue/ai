@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
 
 CREATE_TABLES = [
     """
@@ -1425,6 +1425,195 @@ CREATE_TABLES = [
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
     """,
+    # -------------------------------------------------------------------------
+    # Platform Power Upgrade (schema v25): cases, reports, audit chain,
+    # automation, prompt library, webhooks/plugins, backup records
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS cases (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open'
+            CHECK (status IN ('open', 'active', 'on_hold', 'closed')),
+        severity TEXT NOT NULL DEFAULT 'medium'
+            CHECK (severity IN ('low', 'medium', 'high', 'critical')),
+        owner TEXT NOT NULL DEFAULT 'local_user',
+        tags TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        closed_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS case_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+        item_type TEXT NOT NULL DEFAULT 'note'
+            CHECK (item_type IN ('note', 'investigation', 'asset', 'finding', 'evidence', 'scan', 'job', 'observation', 'report', 'link')),
+        item_id TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL DEFAULT '',
+        metadata TEXT NOT NULL DEFAULT '{}',
+        sha256 TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS case_timeline_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+        event_type TEXT NOT NULL,
+        actor TEXT NOT NULL DEFAULT 'local_user',
+        summary TEXT NOT NULL DEFAULT '',
+        metadata TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'case'
+            CHECK (kind IN ('case', 'investigation', 'audit', 'agent', 'platform')),
+        case_id INTEGER REFERENCES cases(id) ON DELETE SET NULL,
+        format TEXT NOT NULL DEFAULT 'markdown'
+            CHECK (format IN ('markdown', 'html', 'json')),
+        summary TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL,
+        metadata TEXT NOT NULL DEFAULT '{}',
+        sha256 TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS audit_chain_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_type TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'platform',
+        actor TEXT NOT NULL DEFAULT 'local_user',
+        entity_type TEXT NOT NULL DEFAULT '',
+        entity_id TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
+        metadata TEXT NOT NULL DEFAULT '{}',
+        prev_hash TEXT NOT NULL DEFAULT '',
+        entry_hash TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS automation_schedules (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        playbook_id INTEGER NOT NULL REFERENCES playbooks(id) ON DELETE CASCADE,
+        name TEXT NOT NULL DEFAULT '',
+        interval_minutes INTEGER NOT NULL DEFAULT 60
+            CHECK (interval_minutes >= 5 AND interval_minutes <= 10080),
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        next_run_at TEXT,
+        last_run_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS automation_triggers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        playbook_id INTEGER NOT NULL REFERENCES playbooks(id) ON DELETE CASCADE,
+        event_name TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS playbook_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        playbook_id INTEGER NOT NULL REFERENCES playbooks(id) ON DELETE CASCADE,
+        playbook_name TEXT NOT NULL DEFAULT '',
+        trigger_type TEXT NOT NULL DEFAULT 'manual'
+            CHECK (trigger_type IN ('manual', 'schedule', 'event', 'webhook')),
+        status TEXT NOT NULL DEFAULT 'running'
+            CHECK (status IN ('queued', 'running', 'awaiting_approval', 'completed', 'failed', 'cancelled')),
+        inputs TEXT NOT NULL DEFAULT '{}',
+        compiled_steps TEXT NOT NULL DEFAULT '[]',
+        step_results TEXT NOT NULL DEFAULT '[]',
+        result_markdown TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        agent_job_id INTEGER,
+        case_id INTEGER,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        started_at TEXT,
+        completed_at TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS prompt_templates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'general',
+        description TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL,
+        variables TEXT NOT NULL DEFAULT '[]',
+        tags TEXT NOT NULL DEFAULT '[]',
+        is_builtin INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS webhook_endpoints (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        event_types TEXT NOT NULL DEFAULT '["*"]',
+        secret TEXT NOT NULL DEFAULT '',
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        last_status INTEGER,
+        last_error TEXT NOT NULL DEFAULT '',
+        last_delivery_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS webhook_deliveries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        endpoint_id INTEGER NOT NULL REFERENCES webhook_endpoints(id) ON DELETE CASCADE,
+        event_type TEXT NOT NULL,
+        payload TEXT NOT NULL DEFAULT '{}',
+        status_code INTEGER,
+        error TEXT NOT NULL DEFAULT '',
+        delivered INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS plugin_registry (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        version TEXT NOT NULL DEFAULT '1.0.0',
+        description TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL DEFAULT 'prompt_pack'
+            CHECK (kind IN ('prompt_pack', 'playbook_pack', 'webhook', 'mcp_preset')),
+        manifest TEXT NOT NULL DEFAULT '{}',
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        installed_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS backup_records (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        filename TEXT NOT NULL UNIQUE,
+        encrypted INTEGER NOT NULL DEFAULT 1 CHECK (encrypted IN (0, 1)),
+        trigger_type TEXT NOT NULL DEFAULT 'manual',
+        status TEXT NOT NULL DEFAULT 'completed'
+            CHECK (status IN ('completed', 'failed')),
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        sha256 TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
 ]
 
 # Indexes for performance
@@ -1573,6 +1762,30 @@ CREATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_academy_bookmarks_created_at ON academy_bookmarks(created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_academy_recently_viewed_at ON academy_recently_viewed(viewed_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_academy_tours_updated_at ON academy_tours(updated_at DESC)",
+    # Platform Power Upgrade indexes (schema v25)
+    "CREATE INDEX IF NOT EXISTS idx_cases_status ON cases(status)",
+    "CREATE INDEX IF NOT EXISTS idx_cases_updated_at ON cases(updated_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_case_items_case_id ON case_items(case_id)",
+    "CREATE INDEX IF NOT EXISTS idx_case_items_type ON case_items(item_type)",
+    "CREATE INDEX IF NOT EXISTS idx_case_timeline_case_id ON case_timeline_events(case_id)",
+    "CREATE INDEX IF NOT EXISTS idx_case_timeline_created_at ON case_timeline_events(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_reports_case_id ON reports(case_id)",
+    "CREATE INDEX IF NOT EXISTS idx_reports_kind ON reports(kind)",
+    "CREATE INDEX IF NOT EXISTS idx_reports_created_at ON reports(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_audit_chain_event_type ON audit_chain_events(event_type)",
+    "CREATE INDEX IF NOT EXISTS idx_audit_chain_category ON audit_chain_events(category)",
+    "CREATE INDEX IF NOT EXISTS idx_audit_chain_created_at ON audit_chain_events(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_automation_schedules_playbook_id ON automation_schedules(playbook_id)",
+    "CREATE INDEX IF NOT EXISTS idx_automation_schedules_next_run_at ON automation_schedules(next_run_at)",
+    "CREATE INDEX IF NOT EXISTS idx_automation_triggers_playbook_id ON automation_triggers(playbook_id)",
+    "CREATE INDEX IF NOT EXISTS idx_automation_triggers_event_name ON automation_triggers(event_name)",
+    "CREATE INDEX IF NOT EXISTS idx_playbook_runs_playbook_id ON playbook_runs(playbook_id)",
+    "CREATE INDEX IF NOT EXISTS idx_playbook_runs_status ON playbook_runs(status)",
+    "CREATE INDEX IF NOT EXISTS idx_playbook_runs_created_at ON playbook_runs(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_prompt_templates_category ON prompt_templates(category)",
+    "CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_endpoint_id ON webhook_deliveries(endpoint_id)",
+    "CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created_at ON webhook_deliveries(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_backup_records_created_at ON backup_records(created_at DESC)",
 ]
 
 # FTS5 virtual tables for search
@@ -1730,6 +1943,16 @@ INSERT_DEFAULT_SETTINGS = [
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('vpn_address', '10.8.0.1/24')",
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('vpn_dns', '1.1.1.1')",
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('vpn_public_endpoint', '')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('execution_profile', 'workspace')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('model_router_enabled', 'false')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('model_router_simple_model', 'qwen3.5:4b')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('model_router_complex_model', 'qwen3.5:4b')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('model_router_fallback_models', '[]')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('backup_schedule_enabled', 'false')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('backup_interval_hours', '24')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('backup_retention_count', '10')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('backup_last_run_at', '')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('setup_completed', 'false')",
 ]
 
 # Ordered migration history. The last entry must match SCHEMA_VERSION.
@@ -1758,6 +1981,7 @@ SCHEMA_MIGRATIONS = [
     (22, "capability_registry"),
     (23, "capability_registry_metadata"),
     (24, "academy_state"),
+    (25, "platform_power_upgrade"),
 ]
 
 # Idempotent additive column migrations for databases created before a version.
