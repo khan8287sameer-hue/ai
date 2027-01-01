@@ -64,7 +64,7 @@ def _chat_payload(request_id, content="Hi there", messages=None):
 # ---------------------------------------------------------------------------
 
 def test_schema_migrations_record_all_versions(isolated_db):
-    assert get_current_version() == 25
+    assert get_current_version() == 26
     assert run_migrations() == []
 
     conn = sqlite3.connect(isolated_db)
@@ -107,6 +107,7 @@ def test_schema_migrations_record_all_versions(isolated_db):
         (23, "capability_registry_metadata"),
         (24, "academy_state"),
         (25, "platform_power_upgrade"),
+        (26, "beginner_security_platform"),
     ]
     assert "skills" in tables
     assert "academy_progress" in tables
@@ -127,6 +128,9 @@ def test_schema_migrations_record_all_versions(isolated_db):
     assert "webhook_deliveries" in tables
     assert "plugin_registry" in tables
     assert "backup_records" in tables
+    assert "safe_check_runs" in tables
+    assert "monitor_watches" in tables
+    assert "monitor_snapshots" in tables
     assert "knowledge_documents" in tables
     assert "git_repositories" in tables
     assert "terminal_sessions" in tables
@@ -225,8 +229,9 @@ def test_upgrade_from_version_3_creates_skills_table(isolated_db):
         (23, "capability_registry_metadata"),
         (24, "academy_state"),
         (25, "platform_power_upgrade"),
+        (26, "beginner_security_platform"),
     ]
-    assert get_current_version() == 25
+    assert get_current_version() == 26
     assert repositories.get_all_settings()["thinking_enabled"] == "false"
 
     created = repositories.create_skill(

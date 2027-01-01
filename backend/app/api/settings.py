@@ -57,6 +57,8 @@ SETTING_VALIDATORS: Dict[str, Callable[[str], str | None]] = {
     "streaming_enabled": _validate_bool,
     "memory_retrieval_enabled": _validate_bool,
     "thinking_enabled": _validate_bool,
+    "beginner_mode": _validate_bool,
+    "monitoring_enabled": _validate_bool,
 }
 
 
@@ -131,6 +133,8 @@ async def reset_settings():
         "streaming_enabled": "true",
         "memory_retrieval_enabled": "true",
         "thinking_enabled": "false",
+        "beginner_mode": "true",
+        "monitoring_enabled": "false",
     }
     for key, value in defaults.items():
         repositories.set_setting(key, value)

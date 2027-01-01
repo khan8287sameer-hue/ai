@@ -75,6 +75,66 @@ BUILTIN_PLAYBOOKS: list[dict] = [
             {"title": "Summarize with citations", "description": "Write a short digest summarizing findings, citing each source document by title and section.", "optional": False},
         ],
     },
+    {
+        "name": "Full Website Recon (Passive Only)",
+        "category": "security",
+        "description": (
+            "Beginner-safe passive reconnaissance of a domain you own or are "
+            "authorized to assess: DNS, TLS certificate, HTTP security headers, "
+            "public certificate-transparency subdomains — then a plain-language report."
+        ),
+        "inputs": [
+            {"key": "domain", "label": "Domain (you own or are authorized)", "type": "text", "required": True, "default": ""},
+        ],
+        "steps": [
+            {"title": "Confirm authorization", "description": "Confirm you own {{domain}} or have written permission to assess it. Passive checks only — no probing.", "optional": False},
+            {"title": "Run the Safe Check", "description": "Run Safe Checks → Domain Check on {{domain}} (DNS, certificate, security headers).", "optional": False},
+            {"title": "Review subdomains from public sources", "description": "Open OSINT for {{domain}} and review certificate-transparency subdomains; note anything unexpected.", "optional": False},
+            {"title": "Track changes", "description": "Add {{domain}} to Monitoring so DNS/certificate changes alert you automatically.", "optional": True},
+            {"title": "Export the report", "description": "Export the branded report and fix findings in severity order.", "optional": False},
+        ],
+    },
+    {
+        "name": "Repo Security Sweep",
+        "category": "security",
+        "description": (
+            "One-pass security sweep of a local repository: secret-leak scan, "
+            "dependency audit (network only with consent), offline SAST with "
+            "installed scanners, then verified findings into a report."
+        ),
+        "inputs": [
+            {"key": "project_path", "label": "Project path", "type": "path", "required": True, "default": ""},
+            {"key": "allow_network", "label": "Allow network audit", "type": "select", "required": True, "default": "no", "options": ["no", "yes"]},
+        ],
+        "steps": [
+            {"title": "Secret scan", "description": "Run Safe Checks → Secret Scan on {{project_path}} and rotate anything found.", "optional": False},
+            {"title": "Offline code audit", "description": "Run Code Audit on {{project_path}}; tools run only if installed (see Tool Setup Center).", "optional": False},
+            {"title": "Dependency audit (optional network)", "description": "Only if {{allow_network}} is yes, run pip-audit / npm audit through the approval gateway.", "optional": True},
+            {"title": "Triage findings", "description": "Mark false positives, promote verified findings, link them to a Case.", "optional": False},
+            {"title": "Export sweep report", "description": "Export the report with score, MITRE mapping and fix order.", "optional": False},
+        ],
+    },
+    {
+        "name": "New Project Launch Checklist",
+        "category": "security",
+        "description": (
+            "Pre-launch security checklist for a new project: secrets hygiene, "
+            ".env handling, dependency CVEs, security headers, backups and "
+            "monitoring registration before anything goes public."
+        ),
+        "inputs": [
+            {"key": "project_path", "label": "Project path", "type": "path", "required": True, "default": ""},
+            {"key": "domain", "label": "Production domain (optional)", "type": "text", "required": False, "default": ""},
+        ],
+        "steps": [
+            {"title": "Secrets and .env hygiene", "description": "Confirm no real secrets in {{project_path}} source, .env is git-ignored, and sample values only in .env.example.", "optional": False},
+            {"title": "Backup point", "description": "Create a verified backup (Settings → Backup & Recovery) before launch.", "optional": False},
+            {"title": "Dependency check", "description": "Run the dependency audit for {{project_path}} and fix critical CVEs.", "optional": False},
+            {"title": "HTTPS + headers (if domain given)", "description": "Run Safe Checks on {{domain}}: valid certificate and security headers present.", "optional": True},
+            {"title": "Register monitoring", "description": "Add {{domain}} or {{project_path}} to Monitoring for change alerts.", "optional": True},
+            {"title": "Launch report", "description": "Export the launch checklist report with the security score.", "optional": False},
+        ],
+    },
 ]
 
 

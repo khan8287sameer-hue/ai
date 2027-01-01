@@ -60,6 +60,10 @@ import {
 import { cn } from "@/lib/utils";
 import { TerminalPanel } from "@/components/terminal/TerminalPanel";
 import { VpnToggleCard } from "@/components/vpn/VpnToggleCard";
+import { TelegramBanner } from "@/components/common/TelegramBanner";
+import { EducationalWarningPopup } from "@/components/common/EducationalWarningPopup";
+import { StartHereWizard } from "@/components/common/StartHereWizard";
+import { BeginnerModeBanner } from "@/components/common/BeginnerModeBanner";
 
 function messageOf(err: unknown, fallback: string): string {
   return toErrorMessage(err, fallback);
@@ -683,6 +687,14 @@ export default function HomePage() {
         loading={approvalsLoading}
         onDecision={handleApprovalDecision}
         onRefresh={refreshAll}
+      />
+
+      <TelegramBanner />
+      <EducationalWarningPopup />
+      <StartHereWizard />
+      <BeginnerModeBanner
+        onToggle={() => { /* TODO: call settings API to toggle beginner_mode */ }}
+        onHelp={() => { /* TODO: open help panel */ }}
       />
     </div>
   );

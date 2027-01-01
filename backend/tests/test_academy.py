@@ -28,17 +28,17 @@ def isolated_db(tmp_path, monkeypatch):
     close_connection()
 
 
-def test_academy_schema_v25_and_upgrade_from_v24(tmp_path, monkeypatch):
+def test_academy_schema_v26_and_upgrade_from_v25(tmp_path, monkeypatch):
     db_path = tmp_path / "academy_migration.db"
     monkeypatch.setattr(settings, "DATABASE_PATH", str(db_path))
     close_connection()
     initialize_database()
-    assert get_current_version() == 25
+    assert get_current_version() == 26
     try:
-        # Simulate a version-24 database: remove the v25 rows and tables.
+        # Simulate a version-25 database: remove the v26 rows and tables.
         conn = sqlite3.connect(db_path)
         try:
-            conn.execute("DELETE FROM schema_migrations WHERE version = 25")
+            conn.execute("DELETE FROM schema_migrations WHERE version = 26")
             for table in (
                 "cases",
                 "case_items",
@@ -60,8 +60,8 @@ def test_academy_schema_v25_and_upgrade_from_v24(tmp_path, monkeypatch):
             conn.close()
         close_connection()
         applied = run_migrations()
-        assert applied == [(25, "platform_power_upgrade")]
-        assert get_current_version() == 25
+        assert applied == [(26, "beginner_security_platform")]
+        assert get_current_version() == 26
         conn = sqlite3.connect(db_path)
         try:
             tables = {

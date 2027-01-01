@@ -67,9 +67,13 @@ from app.api.prompts import router as prompts_router
 from app.api.webhooks import router as webhooks_router
 from app.api.plugins import router as plugins_router
 from app.api.backup_records import router as backup_records_router
+from app.api.safe_checks import router as safe_checks_router
+from app.api.monitoring import router as monitoring_router
+from app.api.mission import router as mission_router
+from app.api.tool_setup import router as tool_setup_router
 from app.db.migrations import initialize_database
 from app.core.config import settings
-from app.services import system_service, terminal_sessions
+from app.services import monitor_service, system_service, terminal_sessions
 from app.services.git_service import GitError
 
 
@@ -102,9 +106,11 @@ async def lifespan(_app: FastAPI):
         "app.services.agent_orchestrator", "recover_stale_jobs"
     )
     await _run_stale_recovery("app.services.learning_lab", "recover_stale_runs")
+    await _run_stale_recovery("app.services.monitor_service", "start_monitor_worker")
     try:
         yield
     finally:
+        monitor_service.stop_monitor_worker()
         terminal_sessions.shutdown()
         system_service.shutdown()
 
@@ -328,6 +334,10 @@ app.include_router(prompts_router, prefix="/api")
 app.include_router(webhooks_router, prefix="/api")
 app.include_router(plugins_router, prefix="/api")
 app.include_router(backup_records_router, prefix="/api")
+app.include_router(safe_checks_router, prefix="/api")
+app.include_router(monitoring_router, prefix="/api")
+app.include_router(mission_router, prefix="/api")
+app.include_router(tool_setup_router, prefix="/api")
 
 # ARTEX same-origin console proxy (no prefix; catch-all registered last)
 app.include_router(artex_proxy_router)

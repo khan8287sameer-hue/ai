@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
+import html as _html
+
 from fastapi import APIRouter, HTTPException, Query, status
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from app.services import report_service
@@ -58,6 +61,38 @@ def list_reports(
     offset: int = Query(0, ge=0),
 ) -> Dict[str, Any]:
     return report_service.list_reports(kind=kind, case_id=case_id, limit=limit, offset=offset)
+
+
+@router.get("/{report_id}/print", summary="Branded printable report (save as PDF)")
+def print_report(report_id: int) -> HTMLResponse:
+    """Standalone branded HTML report. Browser: Print → Save as PDF."""
+    report = report_service.get_report(report_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail={"detail": "Report not found", "type": "not_found"})
+    title = _html.escape(report["title"])
+    kind = _html.escape(report["kind"])
+    created = _html.escape(str(report.get("created_at") or ""))
+    sha = _html.escape(report.get("sha256") or "")
+    body = _html.escape(report["content"])
+    doc = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{title} — elevyn.log</title>
+<style>
+body{{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:0;color:#14141c;background:#fff}}
+header{{background:linear-gradient(135deg,#050505,#2e1065 55%,#a855f7);color:#fff;padding:28px 36px}}
+header .brand{{font-weight:800;letter-spacing:.18em;font-size:13px}}
+header h1{{margin:8px 0 4px;font-size:26px}}
+header .meta{{opacity:.85;font-size:12px}}
+main{{max-width:860px;margin:0 auto;padding:28px 36px}}
+pre{{white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.65}}
+footer{{max-width:860px;margin:0 auto;padding:16px 36px 32px;color:#6b7280;font-size:11px}}
+@media print{{header{{-webkit-print-color-adjust:exact;print-color-adjust:exact}}}}
+</style></head><body>
+<header><div class="brand">ELEVYN.LOG</div><h1>{title}</h1>
+<div class="meta">{kind} · Generated {created} · SHA-256 {sha[:24]}…</div></header>
+<main><pre>{body}</pre></main>
+<footer>Local-first report from elevyn.log. Contains only findings verified by this platform — no fabricated results.</footer>
+</body></html>"""
+    return HTMLResponse(doc)
 
 
 @router.get("/{report_id}", summary="Get a report")

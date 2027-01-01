@@ -157,7 +157,7 @@ def test_api_list_seeds_builtins(client):
     body = resp.json()
     names = [p["name"] for p in body["playbooks"]]
     assert "Local Repository Security Review" in names
-    assert body["total"] == 3
+    assert body["total"] == 6
 
 
 def test_api_create_custom(client):

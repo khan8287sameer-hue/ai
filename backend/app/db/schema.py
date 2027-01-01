@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
 
 CREATE_TABLES = [
     """
@@ -1614,6 +1614,49 @@ CREATE_TABLES = [
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
     """,
+    # -------------------------------------------------------------------------
+    # Beginner Security Platform (schema v26): safe checks, monitoring
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS safe_check_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL DEFAULT 'domain'
+            CHECK (kind IN ('domain', 'secrets')),
+        target TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'completed'
+            CHECK (status IN ('completed', 'failed')),
+        score INTEGER NOT NULL DEFAULT 100 CHECK (score >= 0 AND score <= 100),
+        findings TEXT NOT NULL DEFAULT '[]',
+        summary TEXT NOT NULL DEFAULT '{}',
+        case_id INTEGER REFERENCES cases(id) ON DELETE SET NULL,
+        report_id INTEGER,
+        error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS monitor_watches (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL DEFAULT 'domain'
+            CHECK (kind IN ('domain', 'path')),
+        target TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        last_checked_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS monitor_snapshots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        watch_id INTEGER NOT NULL REFERENCES monitor_watches(id) ON DELETE CASCADE,
+        status TEXT NOT NULL DEFAULT 'ok',
+        summary TEXT NOT NULL DEFAULT '{}',
+        changes TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
 ]
 
 # Indexes for performance
@@ -1786,6 +1829,12 @@ CREATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_endpoint_id ON webhook_deliveries(endpoint_id)",
     "CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created_at ON webhook_deliveries(created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_backup_records_created_at ON backup_records(created_at DESC)",
+    # Beginner Security Platform indexes (schema v26)
+    "CREATE INDEX IF NOT EXISTS idx_safe_check_runs_kind ON safe_check_runs(kind)",
+    "CREATE INDEX IF NOT EXISTS idx_safe_check_runs_created_at ON safe_check_runs(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_monitor_watches_enabled ON monitor_watches(enabled)",
+    "CREATE INDEX IF NOT EXISTS idx_monitor_snapshots_watch_id ON monitor_snapshots(watch_id)",
+    "CREATE INDEX IF NOT EXISTS idx_monitor_snapshots_created_at ON monitor_snapshots(created_at DESC)",
 ]
 
 # FTS5 virtual tables for search
@@ -1953,6 +2002,8 @@ INSERT_DEFAULT_SETTINGS = [
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('backup_retention_count', '10')",
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('backup_last_run_at', '')",
     "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('setup_completed', 'false')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('beginner_mode', 'true')",
+    "INSERT OR IGNORE INTO application_settings (setting_key, setting_value) VALUES ('monitoring_enabled', 'false')",
 ]
 
 # Ordered migration history. The last entry must match SCHEMA_VERSION.
@@ -1982,6 +2033,7 @@ SCHEMA_MIGRATIONS = [
     (23, "capability_registry_metadata"),
     (24, "academy_state"),
     (25, "platform_power_upgrade"),
+    (26, "beginner_security_platform"),
 ]
 
 # Idempotent additive column migrations for databases created before a version.

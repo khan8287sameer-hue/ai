@@ -130,7 +130,7 @@ export default function CasesPage() {
       if (selected?.id === id) setSelected(null);
       setNotice("Case deleted.");
       await load();
-    } catch (err) {
+    } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "Failed to delete case.");
     }
   };
@@ -143,7 +143,7 @@ export default function CasesPage() {
       setSelected(updated);
       setNotice("Case closed.");
       await load();
-    } catch (err) {
+    } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "Failed to close case.");
     }
   };
@@ -162,7 +162,7 @@ export default function CasesPage() {
       setItemTitle("");
       await loadDetail(selected.id);
       setNotice("Evidence item added with SHA-256 chain hash.");
-    } catch (err) {
+    } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "Failed to add item.");
     } finally {
       setBusy(false);
@@ -177,7 +177,7 @@ export default function CasesPage() {
       await addTimelineEvent(selected.id, { event_type: eventType, summary: eventSummary });
       setEventSummary("");
       await loadDetail(selected.id);
-    } catch (err) {
+    } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "Failed to add timeline event.");
     } finally {
       setBusy(false);
