@@ -18,11 +18,11 @@ export function Button({
   disabled,
   ...props
 }: ButtonProps) {
-  const baseStyles = "inline-flex items-center justify-center font-medium rounded transition-colors focus:outline-none focus:ring-2 focus:ring-neon-green focus:ring-offset-2 focus:ring-offset-black-deep disabled:opacity-50 disabled:pointer-events-none";
+  const baseStyles = "inline-flex items-center justify-center font-medium rounded transition-colors focus:outline-none focus:ring-2 focus:ring-brand-violet focus:ring-offset-2 focus:ring-offset-black-deep disabled:opacity-50 disabled:pointer-events-none";
 
   const variants = {
     primary:
-      "bg-neon-green text-black-deep hover:bg-neon-green-hover hover:text-black-deep",
+      "bg-brand-violet text-black-deep hover:bg-brand-violet-hover hover:text-black-deep",
     secondary:
       "bg-surface border border-border hover:bg-surface-hover hover:border-border-hover",
     ghost:

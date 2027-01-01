@@ -61,6 +61,7 @@ export function pluralize(count: number, singular: string, plural?: string): str
 
 export type DashStatus =
   | "live"
+  | "violet"
   | "loading"
   | "error"
   | "empty"
@@ -89,6 +90,13 @@ const STATUS_STYLES: Record<DashStatus, { dot: string; text: string; bg: string;
     bg: "bg-viz-red/10",
     border: "border-viz-red/35",
     label: "Error",
+  },
+  violet: {
+    dot: "bg-brand-violet",
+    text: "text-brand",
+    bg: "bg-brand-violet/10",
+    border: "border-brand-violet/30",
+    label: "Active",
   },
   empty: {
     dot: "bg-slate-400",
@@ -213,6 +221,11 @@ const ACCENTS: Record<string, { line: string; icon: string; glow: string }> = {
     line: "from-viz-green/70 via-viz-teal/40 to-transparent",
     icon: "border-viz-green/30 bg-viz-green/10 text-viz-green",
     glow: "shadow-[0_24px_70px_-40px_rgba(0,255,136,0.4)]",
+  },
+  violet: {
+    line: "from-brand-violet/70 via-brand-blue/40 to-transparent",
+    icon: "border-brand-violet/30 bg-brand-violet/10 text-brand",
+    glow: "shadow-[0_24px_70px_-40px_rgba(168,85,247,0.45)]",
   },
   purple: {
     line: "from-viz-purple/70 via-viz-magenta/40 to-transparent",

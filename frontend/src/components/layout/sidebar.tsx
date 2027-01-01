@@ -10,6 +10,10 @@ import {
   Blocks,
   BookOpen,
   Bot,
+  Briefcase,
+  CalendarClock,
+  DatabaseBackup,
+  FileText,
   ChevronLeft,
   ChevronRight,
   Code2,
@@ -24,15 +28,19 @@ import {
   Lock,
   MemoryStick,
   MessageCircle,
+  MessageSquareText,
   PlugZap,
+  Puzzle,
   Radar,
   Rocket,
+  ScrollText,
   Settings as SettingsIcon,
   ShieldAlert,
   ShieldCheck,
   Stethoscope,
   Terminal as TerminalIcon,
   User,
+  Webhook,
   Workflow,
   X,
 } from "lucide-react";
@@ -68,10 +76,24 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     group: "Workspace",
   },
   {
+    id: "terminal",
+    label: "Terminal",
+    icon: "Terminal",
+    href: "/terminal",
+    group: "Workspace",
+  },
+  {
     id: "projects",
     label: "Projects",
     icon: "FolderKanban",
     href: "/projects",
+    group: "Workspace",
+  },
+  {
+    id: "cases",
+    label: "Cases",
+    icon: "Briefcase",
+    href: "/cases",
     group: "Workspace",
   },
   {
@@ -82,19 +104,14 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     group: "Workspace",
   },
   {
-    id: "terminal",
-    label: "Terminal",
-    icon: "Terminal",
-    href: "/terminal",
-    group: "Workspace",
-  },
-  {
     id: "git",
     label: "Git",
     icon: "GitBranch",
     href: "/git",
     group: "Workspace",
   },
+  // AI & Automation,
+
   // AI & Automation
   {
     id: "agents",
@@ -111,12 +128,20 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     group: "AI & Automation",
   },
   {
-    id: "learning",
-    label: "Learning Lab",
-    icon: "GraduationCap",
-    href: "/learning",
+    id: "automation",
+    label: "Automation",
+    icon: "CalendarClock",
+    href: "/automation",
     group: "AI & Automation",
   },
+  {
+    id: "prompts",
+    label: "Prompt Library",
+    icon: "MessageSquareText",
+    href: "/prompts",
+    group: "AI & Automation",
+  },
+  // Security,
   {
     id: "models",
     label: "Models",
@@ -146,6 +171,13 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     group: "AI & Automation",
   },
   {
+    id: "learning",
+    label: "Learning Lab",
+    icon: "GraduationCap",
+    href: "/learning",
+    group: "AI & Automation",
+  },
+  {
     id: "tools",
     label: "Tools",
     icon: "PlugZap",
@@ -159,19 +191,20 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     href: "/skills",
     group: "AI & Automation",
   },
+
   // Security
+  {
+    id: "osint",
+    label: "OSINT",
+    icon: "Globe",
+    href: "/osint",
+    group: "Security",
+  },
   {
     id: "cybersecurity",
     label: "Cybersecurity",
     icon: "ShieldAlert",
     href: "/cybersecurity",
-    group: "Security",
-  },
-  {
-    id: "security",
-    label: "Security Center",
-    icon: "ShieldCheck",
-    href: "/security",
     group: "Security",
   },
   {
@@ -182,10 +215,32 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     group: "Security",
   },
   {
-    id: "osint",
-    label: "OSINT",
-    icon: "Globe",
-    href: "/osint",
+    id: "security",
+    label: "Security Center",
+    icon: "ShieldCheck",
+    href: "/security",
+    group: "Security",
+  },
+  {
+    id: "audit-chain",
+    label: "Audit Chain",
+    icon: "ScrollText",
+    href: "/audit-chain",
+    group: "Security",
+  },
+  {
+    id: "reports",
+    label: "Reports",
+    icon: "FileText",
+    href: "/reports",
+    group: "Security",
+  },
+  // System,
+  {
+    id: "integrations",
+    label: "Integrations",
+    icon: "Blocks",
+    href: "/integrations",
     group: "Security",
   },
   {
@@ -195,21 +250,8 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     href: "/artex",
     group: "Security",
   },
-  {
-    id: "integrations",
-    label: "Integrations",
-    icon: "Blocks",
-    href: "/integrations",
-    group: "Security",
-  },
+
   // System
-  {
-    id: "activity",
-    label: "Activity Logs",
-    icon: "Activity",
-    href: "/activity",
-    group: "System",
-  },
   {
     id: "vpn",
     label: "VPN",
@@ -225,10 +267,31 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     group: "System",
   },
   {
-    id: "settings",
-    label: "Settings",
-    icon: "Settings",
-    href: "/settings",
+    id: "webhooks",
+    label: "Webhooks",
+    icon: "Webhook",
+    href: "/webhooks",
+    group: "System",
+  },
+  {
+    id: "plugins",
+    label: "Plugins",
+    icon: "Puzzle",
+    href: "/plugins",
+    group: "System",
+  },
+  {
+    id: "backup-records",
+    label: "Backup Records",
+    icon: "DatabaseBackup",
+    href: "/backup-records",
+    group: "System",
+  },
+  {
+    id: "activity",
+    label: "Activity Logs",
+    icon: "Activity",
+    href: "/activity",
     group: "System",
   },
   {
@@ -236,6 +299,13 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     label: "Academy",
     icon: "GraduationCap",
     href: "/academy",
+    group: "System",
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    icon: "Settings",
+    href: "/settings",
     group: "System",
   },
 ];
@@ -282,6 +352,14 @@ const ICON_MAP: Record<string, React.ElementType> = {
   MemoryStick,
   Terminal: TerminalIcon,
   ShieldAlert,
+  Briefcase,
+  CalendarClock,
+  DatabaseBackup,
+  FileText,
+  MessageSquareText,
+  Puzzle,
+  ScrollText,
+  Webhook,
 };
 
 /**
@@ -336,7 +414,7 @@ export function Sidebar({
         id={sidebarId}
         aria-label="Primary navigation"
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-border bg-graphite shadow-xl transition-[transform,width] duration-300 ease-out md:translate-x-0 md:shadow-none",
+          "sidebar-shell fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-white/10 shadow-xl transition-[transform,width] duration-300 ease-out md:translate-x-0 md:shadow-none",
           isMobileOpen ? "translate-x-0" : "-translate-x-full",
           isCollapsed ? "md:w-16" : "md:w-64"
         )}
@@ -344,7 +422,7 @@ export function Sidebar({
         {/* Brand */}
         <div
           className={cn(
-            "flex h-16 shrink-0 items-center gap-3 border-b border-border bg-graphite px-4",
+            "flex h-16 shrink-0 items-center gap-3 border-b border-white/[0.06] px-4",
             isCollapsed && "md:justify-center md:px-2"
           )}
         >
@@ -396,7 +474,7 @@ export function Sidebar({
             >
               <div
                 className={cn(
-                  "mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-text-muted",
+                  "sidebar-group-label mb-2 flex items-center gap-2 px-3 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-text-secondary",
                   isCollapsed && "md:hidden"
                 )}
               >
@@ -406,7 +484,7 @@ export function Sidebar({
                 <div
                   aria-hidden="true"
                   className={cn(
-                    "mb-3 hidden border-t border-border",
+                    "mb-3 hidden border-t border-violet-500/20",
                     isCollapsed && "md:block"
                   )}
                 />
@@ -425,20 +503,20 @@ export function Sidebar({
                         title={isCollapsed ? item.label : undefined}
                         data-nav-id={item.id}
                         className={cn(
-                          "group flex w-full items-center gap-3 rounded-lg border-l-2 px-3 py-2 text-sm transition-colors",
+                          "sidebar-link group relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-[background-color,color] duration-200",
                           isActive
-                            ? "border-neon-green bg-neon-green/10 font-medium text-neon-green"
-                            : "border-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary",
+                            ? "bg-gradient-to-r from-brand-violet/20 via-brand-violet/10 to-transparent font-medium text-white"
+                            : "text-text-secondary hover:bg-surface-hover/70 hover:text-text-primary",
                           isCollapsed && "md:justify-center md:px-0"
                         )}
                       >
                         <Icon
                           aria-hidden="true"
                           className={cn(
-                            "h-5 w-5 shrink-0",
+                            "h-5 w-5 shrink-0 transition-[color,transform] duration-200 group-hover:scale-110",
                             isActive
-                              ? "text-neon-green"
-                              : "text-text-muted group-hover:text-text-secondary"
+                              ? "text-brand-violet"
+                              : "text-text-muted group-hover:text-brand-violet/80"
                           )}
                         />
                         <span
@@ -459,7 +537,7 @@ export function Sidebar({
         </nav>
 
         {/* Footer: local user profile */}
-        <div className="shrink-0 border-t border-border p-3">
+        <div className="shrink-0 border-t border-white/[0.06] p-3">
           <div
             className={cn(
               "flex items-center gap-3 rounded-lg px-2 py-2",
@@ -499,7 +577,7 @@ export function Sidebar({
         aria-expanded={!isCollapsed}
         data-testid="sidebar-collapse-toggle"
         className={cn(
-          "fixed top-1/2 z-[60] hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-surface text-text-secondary shadow-lg transition-colors hover:border-neon-green/40 hover:text-text-primary md:flex",
+          "fixed top-1/2 z-[60] hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-surface text-text-secondary shadow-lg transition-colors hover:border-brand-violet/50 hover:text-brand-violet md:flex",
           isCollapsed ? "left-12" : "left-60"
         )}
       >

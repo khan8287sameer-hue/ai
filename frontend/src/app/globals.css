@@ -13,27 +13,21 @@
   --color-surface-hover: #1a1a1a;
   --color-border: #1a1a1a;
   --color-border-hover: #2a2a2a;
-  --color-border-accent: #00ff88;
+  --color-border-accent: #a855f7;
 
-  /* Neon green accent */
-  --color-neon-green: #00ff88;
-  --color-neon-green-hover: #00e67a;
-  --color-neon-green-dim: #00ff88 / 10%;
-  --color-neon-green-glow: #00ff88 / 20%;
+  /* Brand violet accent (matching official logo) */
+  --color-brand-violet: #a855f7;
+  --color-brand-violet-hover: #9333ea;
+  --color-brand-violet-dim: #a855f7 / 10%;
+  --color-brand-violet-glow: #a855f7 / 20%;
 
-  /* Text */
-  --color-text-primary: #e5e5e5;
-  --color-text-secondary: #a1a1aa;
-  --color-text-muted: #525252;
-  --color-text-inverse: #050505;
-
-  /* Status */
+  /* Status - keep neon-green only for warnings */
   --color-status-disconnected: #ef4444;
   --color-status-connected: #00ff88;
   --color-status-warning: #f59e0b;
 
   /* Intelligence Center visualization palette */
-  --color-viz-green: #00ff88;
+  --color-viz-green: #a855f7;
   --color-viz-cyan: #22e4ff;
   --color-viz-blue: #4f8cff;
   --color-viz-purple: #a78bfa;
@@ -43,6 +37,12 @@
   --color-viz-teal: #2dd4bf;
   --color-viz-pink: #f472b6;
   --color-viz-yellow: #facc15;
+
+  /* Text */
+  --color-text-primary: #e5e5e5;
+  --color-text-secondary: #a1a1aa;
+  --color-text-muted: #525252;
+  --color-text-inverse: #050505;
 
   /* Fonts (self-hosted via next/font, no external CDN) */
   --font-sans: var(--font-geist-sans);
@@ -61,7 +61,7 @@ body {
   background:
     radial-gradient(
       1100px 520px at 50% -12%,
-      rgba(0, 255, 136, 0.055),
+      rgba(168, 85, 247, 0.055),
       transparent 62%
     ),
     var(--color-black-deep);
@@ -95,13 +95,13 @@ html {
 
 /* Focus styles for accessibility */
 *:focus-visible {
-  outline: 2px solid var(--color-neon-green);
+  outline: 2px solid var(--color-brand-violet);
   outline-offset: 2px;
 }
 
 /* Terminal-style text selection */
 ::selection {
-  background: #00ff88;
+  background: #a855f7;
   color: #050505;
 }
 
@@ -109,26 +109,61 @@ html {
   text-wrap: balance;
 }
 
-.neon-glow {
-  box-shadow: 0 0 20px var(--color-neon-green-glow);
+/* Brand glow effect */
+.brand-glow {
+  box-shadow: 0 0 20px var(--color-brand-violet-glow);
 }
 
+/* Accent border */
 .border-accent {
   border-color: var(--color-border-accent);
 }
 
-.text-neon {
-  color: var(--color-neon-green);
+/* Brand text color */
+.text-brand {
+  color: var(--color-brand-violet);
 }
 
-.bg-neon-dim {
-  background-color: var(--color-neon-green-dim);
+/* Brand background */
+.bg-brand {
+  background-color: var(--color-brand-violet-dim);
+}
+
+/* xterm.js integration overrides - keep elevyn typography inside the viewport */
+.xterm {
+  --xterm-font-family: var(--font-mono);
+  --xterm-font-size: 13px;
+  --xterm-line-height: 1.4;
+  --xterm-cursor-color: #a855f7;
+  --xterm-cursor-style: block;
+  --xterm-cursor-blink: true;
+  --xterm-foreground-color: #e5e5e5;
+  --xterm-background-color: #050505;
+  --xterm-selection-background: rgba(168, 85, 247, 0.35);
+  --xterm-bright-black: #525252;
+  --xterm-bright-red: #ff5c6c;
+  --xterm-bright-green: #a855f7;
+  --xterm-bright-yellow: #facc15;
+  --xterm-bright-blue: #4f8cff;
+  --xterm-bright-magenta: #ff4fd8;
+  --xterm-bright-cyan: #22e4ff;
+  --xterm-bright-white: #e5e5e5;
+}
+
+.xterm .xterm-helpers {
+  user-select: none;
+}
+
+.xterm .xterm-helper-textarea {
+  caret-color: #a855f7;
+}
+
+.xterm .xterm-viewport {
+  overflow-y: auto;
 }
 
 /* ---------------------------------------------------------------------------
- * Intelligence Center — HUD surfaces
- * Static textures only; motion is reserved for data-carrying particles that
- * respect prefers-reduced-motion and offscreen pausing in JS.
+ * Intelligence Center - HUD surfaces with violet branding
  * ------------------------------------------------------------------------- */
 
 .viz-panel {
@@ -141,7 +176,7 @@ html {
   background:
     radial-gradient(
       120% 140% at 0% 0%,
-      rgba(34, 228, 255, 0.08),
+      rgba(168, 85, 247, 0.08),
       transparent 46%
     ),
     radial-gradient(
@@ -166,9 +201,7 @@ html {
   background-size: 44px 44px;
   mask-image: radial-gradient(120% 100% at 50% 0%, black 20%, transparent 78%);
   -webkit-mask-image: radial-gradient(
-    120% 100% at 50% 0%,
-    black 20%,
-    transparent 78%
+    120% 100% at 50% 0%, black 20%, transparent 78%
   );
   opacity: 0.55;
 }
@@ -235,7 +268,7 @@ html {
   height: 14px;
   border-radius: 999px;
   background: #22e4ff;
-  border: 2px solid #041018;
+  border: 2x2 solid #041018;
   box-shadow: 0 0 0 3px rgba(34, 228, 255, 0.18);
   cursor: pointer;
 }
@@ -251,15 +284,12 @@ html {
 }
 
 /* ---------------------------------------------------------------------------
- * Dashboard Command Centre
- * Distinct visual identity from the Intelligence Center: layered graphite
- * surfaces, an emerald/cyan command hero, angular HUD panels and a 3D globe.
- * Motion is decorative only and fully disabled for reduced-motion users.
+ * Dashboard Command Centre - violet branded identity
  * ------------------------------------------------------------------------- */
 
 .dash-hero {
   background:
-    radial-gradient(90% 120% at 8% 0%, rgba(0, 255, 136, 0.11), transparent 48%),
+    radial-gradient(90% 120% at 8% 0%, rgba(168, 85, 247, 0.11), transparent 48%),
     radial-gradient(70% 110% at 92% 8%, rgba(79, 140, 255, 0.16), transparent 52%),
     radial-gradient(60% 90% at 68% 100%, rgba(167, 139, 250, 0.13), transparent 55%),
     linear-gradient(160deg, rgba(10, 15, 22, 0.98) 0%, rgba(4, 7, 11, 0.99) 100%);
@@ -292,7 +322,7 @@ html {
     transparent 0deg,
     rgba(34, 228, 255, 0.05) 40deg,
     transparent 90deg,
-    rgba(0, 255, 136, 0.05) 170deg,
+    rgba(168, 85, 247, 0.05) 170deg,
     transparent 240deg
   );
   filter: blur(38px);
@@ -414,7 +444,7 @@ html {
   }
 }
 
-@keyframes dash-drawer-in {
+.dash-drawer-in {
   from {
     opacity: 0;
     transform: translateX(28px);
@@ -425,7 +455,7 @@ html {
   }
 }
 
-@keyframes dash-rise {
+.dash-rise {
   from {
     opacity: 0;
     transform: translateY(10px);
@@ -461,15 +491,12 @@ html {
 }
 
 /* ---------------------------------------------------------------------------
- * Integrated Terminal
- * Distinct terminal surface: slate surface, emerald input line, subtle HUD
- * grid. xterm.js provides its own theming via ITheme; these wrappers keep
- * the elevyn.log visual identity around the terminal viewport.
+ * Integrated Terminal - violet branded identity
  * ------------------------------------------------------------------------- */
 
 .term-panel {
   background:
-    radial-gradient(120% 120% at 0% 0%, rgba(0, 255, 136, 0.06), transparent 48%),
+    radial-gradient(120% 120% at 0% 0%, rgba(168, 85, 247, 0.06), transparent 48%),
     radial-gradient(110% 130% at 100% 0%, rgba(34, 228, 255, 0.07), transparent 52%),
     linear-gradient(160deg, rgba(10, 15, 22, 0.98) 0%, rgba(4, 7, 11, 0.99) 100%);
   box-shadow:
@@ -518,16 +545,16 @@ html {
   color: #a1a1aa;
 }
 .term-toolbar-btn:hover {
-  color: #00ff88;
-  background: rgba(0, 255, 136, 0.08);
+  color: #a855f7;
+  background: rgba(168, 85, 247, 0.08);
 }
 .term-toolbar-btn:active {
-  color: #00e67a;
-  background: rgba(0, 255, 136, 0.14);
+  color: #9333ea;
+  background: rgba(168, 85, 247, 0.14);
 }
 .term-toolbar-btn.term-active {
-  color: #00ff88;
-  background: rgba(0, 255, 136, 0.12);
+  color: #a855f7;
+  background: rgba(168, 85, 247, 0.12);
 }
 
 .term-empty {
@@ -558,7 +585,7 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .term-cursor-blink {
     animation: none;
-    background: #00ff88;
+    background: #a855f7;
   }
 }
 
@@ -567,15 +594,15 @@ html {
   --xterm-font-family: var(--font-mono);
   --xterm-font-size: 13px;
   --xterm-line-height: 1.4;
-  --xterm-cursor-color: #00ff88;
+  --xterm-cursor-color: #a855f7;
   --xterm-cursor-style: block;
   --xterm-cursor-blink: true;
   --xterm-foreground-color: #e5e5e5;
   --xterm-background-color: #050505;
-  --xterm-selection-background: rgba(0, 255, 136, 0.35);
+  --xterm-selection-background: rgba(168, 85, 247, 0.35);
   --xterm-bright-black: #525252;
   --xterm-bright-red: #ff5c6c;
-  --xterm-bright-green: #00ff88;
+  --xterm-bright-green: #a855f7;
   --xterm-bright-yellow: #facc15;
   --xterm-bright-blue: #4f8cff;
   --xterm-bright-magenta: #ff4fd8;
@@ -588,14 +615,505 @@ html {
 }
 
 .xterm .xterm-helper-textarea {
-  caret-color: #00ff88;
+  caret-color: #a855f7;
 }
 
 .xterm .xterm-viewport {
   overflow-y: auto;
 }
 
-.xterm .xterm-screen {
-  font-variant-ligatures: none;
+/* ---------------------------------------------------------------------------
+ * Intelligence Center - HUD surfaces with violet branding
+ * ------------------------------------------------------------------------- */
+
+/* Badge variants */
+.badge-brand {
+  --badge-bg: var(--color-brand-violet-dim);
+  --badge-border: var(--color-brand-violet);
+  --badge-text: var(--color-brand-violet);
 }
 
+/* Status pills */
+.status-brand {
+  --badge-bg: var(--color-brand-violet-dim);
+  --badge-text: var(--color-brand-violet);
+}
+
+/* Toolbar buttons */
+.toolbar-brand {
+  --toolbar-bg: rgba(168, 85, 247, 0.08);
+  --toolbar-hover-bg: rgba(168, 85, 247, 0.14);
+  --toolbar-text: var(--color-brand-violet);
+}
+
+/* ---------------------------------------------------------------------------
+ * Dashboard Command Centre - violet branded identity
+ * ------------------------------------------------------------------------- */
+
+.viz-panel {
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
+    0 18px 44px -28px rgba(0, 0, 0, 0.85);
+}
+
+.viz-hero {
+  background:
+    radial-gradient(
+      120% 140% at 0% 0%,
+      rgba(168, 85, 247, 0.08),
+      transparent 46%
+    ),
+    radial-gradient(
+      110% 130% at 100% 0%,
+      rgba(167, 139, 250, 0.09),
+      transparent 50%
+    ),
+    linear-gradient(180deg, rgba(11, 16, 24, 0.96) 0%, rgba(5, 8, 13, 0.98) 100%);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.05) inset,
+    0 24px 60px -32px rgba(0, 0, 0, 0.9);
+}
+
+.viz-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(120% 100% at 50% 0%, black 20%, transparent 78%);
+  -webkit-mask-image: radial-gradient(
+    120% 100% at 50% 0%, black 20%, transparent 78%
+  );
+  opacity: 0.55;
+}
+
+.viz-scanlines::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.018) 0px,
+    rgba(255, 255, 255, 0.018) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  mix-blend-mode: soft-light;
+  opacity: 0.5;
+}
+
+/* Thin dark scrollbars inside visualization inspectors */
+.viz-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+
+.viz-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.viz-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.viz-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.26);
+  border-radius: 999px;
+}
+
+.viz-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 228, 255, 0.45);
+}
+
+/* Threat timeline range slider */
+.viz-range {
+  accent-color: #22e4ff;
+}
+
+.viz-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #22e4ff;
+  border: 2px solid #041018;
+  box-shadow: 0 0 0 3px rgba(34, 228, 255, 0.18);
+  cursor: pointer;
+}
+
+.viz-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #22e4ff;
+  border: 2px solid #041018;
+  box-shadow: 0 0 0 3px rgba(34, 228, 255, 0.18);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .viz-scanlines::after {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Dashboard Command Centre - violet branded identity
+ * ------------------------------------------------------------------------- */
+
+.dash-hero {
+  background:
+    radial-gradient(90% 120% at 8% 0%, rgba(168, 85, 247, 0.11), transparent 48%),
+    radial-gradient(70% 110% at 92% 8%, rgba(79, 140, 255, 0.16), transparent 52%),
+    radial-gradient(60% 90% at 68% 100%, rgba(167, 139, 250, 0.13), transparent 55%),
+    linear-gradient(160deg, rgba(10, 15, 22, 0.98) 0%, rgba(4, 7, 11, 0.99) 100%);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.06) inset,
+    0 36px 90px -48px rgba(0, 0, 0, 0.95);
+}
+
+.dash-hero-grid::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.055) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(100% 110% at 40% 0%, black 10%, transparent 76%);
+  -webkit-mask-image: radial-gradient(100% 110% at 40% 0%, black 10%, transparent 76%);
+}
+
+.dash-hero-beam {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  top: -40%;
+  height: 80%;
+  background: conic-gradient(
+    from 210deg at 50% 50%,
+    transparent 0deg,
+    rgba(34, 228, 255, 0.05) 40deg,
+    transparent 90deg,
+    rgba(168, 85, 247, 0.05) 170deg,
+    transparent 240deg
+  );
+  filter: blur(38px);
+  pointer-events: none;
+}
+
+.dash-panel:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  overflow: auto;
+  border-radius: 0;
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #04070c;
+  box-shadow: none;
+}
+
+.dash-orbit-spin {
+  animation: dash-spin 34s linear infinite;
+  transform-origin: 50% 50%;
+}
+
+.dash-orbit-spin-reverse {
+  animation: dash-spin 54s linear infinite reverse;
+  transform-origin: 50% 50%;
+}
+
+.dash-orbit-spin-fast {
+  animation: dash-spin 18s linear infinite;
+  transform-origin: 50% 50%;
+}
+
+.dash-anim-paused .dash-orbit-spin,
+.dash-anim-paused .dash-orbit-spin-reverse,
+.dash-anim-paused .dash-orbit-spin-fast,
+.dash-anim-paused .dash-scan-beam,
+.dash-anim-paused .dash-blink {
+  animation-play-state: paused !important;
+}
+
+.dash-scan-beam {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 34%;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(34, 228, 255, 0.055) 70%,
+    rgba(34, 228, 255, 0.16) 99%,
+    transparent 100%
+  );
+  animation: dash-scan 11s linear infinite;
+  pointer-events: none;
+}
+
+.dash-blink {
+  animation: dash-blink 2.4s ease-in-out infinite;
+}
+
+.dash-fade-in {
+  animation: dash-fade-in 0.2s ease-out both;
+}
+
+.dash-drawer-in {
+  animation: dash-drawer-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dash-rise {
+  animation: dash-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dash-hairline {
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    rgba(148, 163, 184, 0.22) 18%,
+    rgba(148, 163, 184, 0.22) 82%,
+    transparent
+  );
+}
+
+@keyframes dash-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes dash-scan {
+  0% {
+    transform: translateY(-120%);
+  }
+  100% {
+    transform: translateY(420%);
+  }
+}
+
+@keyframes dash-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes dash-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dash-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.dash-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Dark focus rings for command inputs */
+.dash-input {
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-orbit-spin,
+  .dash-orbit-spin-reverse,
+  .dash-orbit-spin-fast,
+  .dash-scan-beam,
+  .dash-blink,
+  .dash-fade-in,
+  .dash-drawer-in,
+  .dash-rise {
+    animation: none !important;
+  }
+  .dash-fade-in,
+  .dash-drawer-in,
+  .dash-rise {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Integrated Terminal - violet branded identity
+ * ------------------------------------------------------------------------- */
+
+.term-panel {
+  background:
+    radial-gradient(120% 120% at 0% 0%, rgba(168, 85, 247, 0.06), transparent 48%),
+    radial-gradient(110% 130% at 100% 0%, rgba(34, 228, 255, 0.07), transparent 52%),
+    linear-gradient(160deg, rgba(10, 15, 22, 0.98) 0%, rgba(4, 7, 11, 0.99) 100%);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.06) inset,
+    0 24px 60px -40px rgba(0, 0, 0, 0.95);
+}
+
+.term-panel-header {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.term-viewport {
+  background: #050505;
+  outline: none;
+}
+
+.term-viewport:focus {
+  outline: none;
+}
+
+.term-status-bar {
+  background: #0a0a0a;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.term-status-indicator.term-status-running {
+  color: #00ff88;
+  box-shadow: 0 0 10px rgba(0, 255, 136, 0.4);
+}
+
+.term-status-indicator.term-status-stopped {
+  color: #ef4444;
+}
+
+.term-status-indicator.term-status-unsupported {
+  color: #f59e0b;
+}
+
+.term-toolbar {
+  background: #0a0a0a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.term-toolbar-btn {
+  color: #a1a1aa;
+}
+.term-toolbar-btn:hover {
+  color: #a855f7;
+  background: rgba(168, 85, 247, 0.08);
+}
+.term-toolbar-btn:active {
+  color: #9333ea;
+  background: rgba(168, 85, 247, 0.14);
+}
+.term-toolbar-btn.term-active {
+  color: #a855f7;
+  background: rgba(168, 85, 247, 0.12);
+}
+
+.term-empty {
+  color: #525252;
+  font-style: italic;
+}
+
+.term-ai-panel {
+  background:
+    radial-gradient(120% 120% at 0% 0%, rgba(167, 139, 250, 0.06), transparent 48%),
+    linear-gradient(160deg, rgba(10, 15, 22, 0.98) 0%, rgba(4, 7, 11, 0.99) 100%);
+  border-left: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.term-ai-proposal {
+  border-left: 2px solid rgba(167, 139, 250, 0.35);
+}
+.term-ai-proposal.term-forbidden {
+  border-left-color: rgba(255, 76, 108, 0.4);
+}
+
+@keyframes term-blink {
+  50% {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .term-cursor-blink {
+    animation: none;
+    background: #a855f7;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * xterm.js integration overrides - keep elevyn typography inside the viewport
+ * ------------------------------------------------------------------------- */
+
+.xterm {
+  --xterm-font-family: var(--font-mono);
+  --xterm-font-size: 13px;
+  --xterm-line-height: 1.4;
+  --xterm-cursor-color: #a855f7;
+  --xterm-cursor-style: block;
+  --xterm-cursor-blink: true;
+  --xterm-foreground-color: #e5e5e5;
+  --xterm-background-color: #050505;
+  --xterm-selection-background: rgba(168, 85, 247, 0.35);
+  --xterm-bright-black: #525252;
+  --xterm-bright-red: #ff5c6c;
+  --xterm-bright-green: #a855f7;
+  --xterm-bright-yellow: #facc15;
+  --xterm-bright-blue: #4f8cff;
+  --xterm-bright-magenta: #ff4fd8;
+  --xterm-bright-cyan: #22e4ff;
+  --xterm-bright-white: #e5e5e5;
+}
+
+.xterm .xterm-helpers {
+  user-select: none;
+}
+
+.xterm .xterm-helper-textarea {
+  caret-color: #a855f7;
+}
+
+.xterm .xterm-viewport {
+  overflow-y: auto;
+}
+/* Sidebar pattern: black/white/violet vertical gradient, faint grid, slow edge scan, glowing active rail. Reduced-motion safe. */
+.sidebar-shell { isolation: isolate; overflow: hidden; background: radial-gradient(120% 26% at 50% 0%, rgba(255,255,255,0.07), transparent 60%), linear-gradient(180deg, #050505 0%, #0b0b0f 52%, rgba(147,51,234,0.13) 86%, rgba(168,85,247,0.2) 100%); }
+.sidebar-shell::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px); background-size: 28px 28px; mask-image: linear-gradient(180deg, black 0%, transparent 72%); -webkit-mask-image: linear-gradient(180deg, black 0%, transparent 72%); }
+.sidebar-shell::after { content: ""; position: absolute; top: 0; right: 0; width: 2px; height: 18%; z-index: -1; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(168,85,247,0.85) 45%, #fff 55%, transparent); animation: sidebar-rail-scan 9s linear infinite; }
+@keyframes sidebar-rail-scan { from { transform: translateY(-120%); } to { transform: translateY(560%); } }
+.sidebar-link[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 999px; background: linear-gradient(180deg, #fff, var(--color-brand-violet) 45%, var(--color-brand-violet-hover)); box-shadow: 0 0 12px rgba(168,85,247,0.75); animation: sidebar-rail-pulse 2.8s ease-in-out infinite; }
+@keyframes sidebar-rail-pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+.sidebar-group-label::after { content: ""; height: 1px; flex: 1; background: linear-gradient(90deg, rgba(168,85,247,0.45), rgba(255,255,255,0.06), transparent); }
+@media (prefers-reduced-motion: reduce) { .sidebar-shell::after, .sidebar-link[aria-current="page"]::before { animation: none !important; } }
