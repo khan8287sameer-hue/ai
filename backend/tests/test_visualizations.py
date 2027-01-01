@@ -141,7 +141,7 @@ def test_empty_database_is_honest(client):
     assert data["knowledge"]["documents"] == []
     assert data["memory"]["by_category"] == []
     assert data["git"]["total"] == 0
-    assert data["agents"]["orchestration_engine"] is False
+    assert data["agents"]["orchestration_engine"] is True
     assert data["tools"]["simulated"] is True
     assert data["security"]["loopback_only"] is True
     assert data["security"]["surface"]["total_routes"] > 20
@@ -169,9 +169,9 @@ def test_empty_database_is_honest(client):
     assert {"core", "knowledge_hub", "memory_hub", "skills_hub"} <= node_ids
     assert not any(n["category"] in ("agent", "tool", "task") for n in ai["nodes"])
     assert ai["events"] == []
-    assert ai["orchestration"]["engine_implemented"] is False
+    assert ai["orchestration"]["engine_implemented"] is True
     assert ai["orchestration"]["agent_to_agent_messages"] == 0
-    assert ai["orchestration"]["task_delegation"] == "not_implemented"
+    assert ai["orchestration"]["task_delegation"] == "implemented"
 
     threats = client.get("/api/visualizations/threats?window=7d").json()
     assert threats["available"] is False
@@ -243,8 +243,8 @@ def test_overview_aggregates_real_records(client, isolated_db):
     assert data["tools"]["avg_execution_ms"] == 12.0
     assert data["runtime"]["ollama_connected"] is True
     assert data["security"]["tools_simulated"] is True
-    assert data["security"]["agent_orchestration"] is False
-    assert data["security"]["knowledge_rag"] is False
+    assert data["security"]["agent_orchestration"] is True
+    assert data["security"]["knowledge_rag"] is True
 
     # "all" includes the 40-day-old memory event (9), 24h covers recent 8.
     all_data = client.get("/api/visualizations/overview?window=all").json()
@@ -347,8 +347,8 @@ def test_ai_graph_reports_honest_orchestration_state(client, isolated_db):
     conv_id = seeded["conversation"]["id"]
 
     assert nodes["core"]["category"] == "core"
-    assert nodes["core"]["metadata"]["orchestration_engine"] is False
-    assert nodes["core"]["metadata"]["task_delegation"] == "not_implemented"
+    assert nodes["core"]["metadata"]["orchestration_engine"] is True
+    assert nodes["core"]["metadata"]["task_delegation"] == "implemented"
     assert nodes["core"]["metadata"]["agent_to_agent_messaging"] == "not_implemented"
     assert nodes[f"agent:{agent_id}"]["category"] == "agent"
     assert nodes[f"agent:{agent_id}"]["metadata"]["enabled"] is True
@@ -357,7 +357,7 @@ def test_ai_graph_reports_honest_orchestration_state(client, isolated_db):
     assert nodes[f"conv:{conv_id}"]["metadata"]["record_type"] == "conversation"
     assert nodes["model:qwen3.5:4b"]["metadata"]["installed"] is True
     assert nodes["model:qwen3.5:4b"]["metadata"]["current"] is True
-    assert nodes["knowledge_hub"]["metadata"]["rag"] is False
+    assert nodes["knowledge_hub"]["metadata"]["rag"] is True
     assert nodes["memory_hub"]["metadata"]["entries"] == 2
     assert nodes["memory_hub"]["metadata"]["semantic_rag"] is False
     assert nodes["skills_hub"]["metadata"]["execution_engine"] is False
@@ -382,12 +382,12 @@ def test_ai_graph_reports_honest_orchestration_state(client, isolated_db):
     assert f"core->tool:{tool_id}:tool" in tool_event["route"]
 
     orch = data["orchestration"]
-    assert orch["engine_implemented"] is False
+    assert orch["engine_implemented"] is True
     assert orch["agent_to_agent_messages"] == 0
-    assert orch["task_delegation"] == "not_implemented"
+    assert orch["task_delegation"] == "implemented"
     assert orch["recorded_events_in_window"] == 7  # 8 overview events minus 1 project
     assert orch["recent_tool_executions"] == 1
-    assert "No orchestration engine exists" in orch["note"]
+    assert "orchestration engine" in orch["note"] and "not implemented" in orch["note"]
 
 
 def test_runtime_unreachable_degrades_without_failing(isolated_db, monkeypatch):

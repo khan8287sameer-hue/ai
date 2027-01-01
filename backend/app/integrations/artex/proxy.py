@@ -40,6 +40,12 @@ _PROXY_STRIP_HEADERS = {
     "upgrade",
     "x-frame-options",
     "content-security-policy",
+    # CORP: same-origin / COOP on ARTEX responses would make browsers refuse to
+    # render the proxied console inside elevyn's iframe (the frontend runs on
+    # http://localhost:3000 while the proxy is http://127.0.0.1:8000).
+    "cross-origin-resource-policy",
+    "cross-origin-opener-policy",
+    "cross-origin-embedder-policy",
     "content-length",
     # httpx transparently decodes gzip/br; forwarding the encoding header
     # would make browsers double-decompress. Recompressed by the server
@@ -139,7 +145,19 @@ async def _proxy_stream(
 
 async def proxy_artex_ui(request: Request, path: str) -> Response:
     """Proxy a UI/asset path to ARTEX. `path` has no leading slash."""
-    upstream_path = "/" + path if path else "/"
+    from fastapi.responses import RedirectResponse
+
+    # FastAPI serves its own schema at /api/docs, /api/redoc and
+    # /api/openapi.json. The ARTEX catch-all would otherwise swallow the
+    # conventional root paths and return an ARTEX error shell, so link them
+    # to the real backend schema endpoints instead.
+    if path in ("docs", "redoc", "openapi.json"):
+        return RedirectResponse(url=f"/api/{path}", status_code=307)
+    # ARTEX has no page at "/" (its Next.js static export returns an error
+    # shell there). Send visitors to the real entry point instead.
+    if not path:
+        return RedirectResponse(url="/artex-app/login", status_code=307)
+    upstream_path = "/" + path
     # Never swallow elevyn API traffic.
     if upstream_path.startswith("/api/") or upstream_path == "/api":
         return JSONResponse(status_code=404, content={"detail": "Not found", "type": "not_found"})

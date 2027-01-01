@@ -511,6 +511,7 @@ export async function createAgent(data: {
   description?: string;
   instructions?: string;
   model?: string;
+  permission_profile?: string;
 }): Promise<Agent> {
   return fetchJson<Agent>("/api/agents", {
     method: "POST",

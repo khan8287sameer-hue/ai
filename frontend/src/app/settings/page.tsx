@@ -9,13 +9,13 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
+  Brain,
   Cpu,
   RefreshCw,
   AlertTriangle,
   DatabaseBackup,
   Download,
   RotateCcw,
-  Info,
   ShieldAlert,
   Save,
   PlugZap,
@@ -118,17 +118,13 @@ const SETTING_ROWS: SettingRow[] = [
 ];
 
 const SECTIONS: Array<{ id: string; label: string; desc: string; icon: React.ElementType }> = [
-  { id: "general", label: "General", desc: "Application preferences and language", icon: Save },
+  { id: "general", label: "General", desc: "Application preferences and where they are stored", icon: Save },
   { id: "ai", label: "AI Providers", desc: "Model selection and generation parameters", icon: PlugZap },
-  { id: "memory", label: "Memory", desc: "Persistent memory and retrieval", icon: MemoryChipPlaceholder },
-  { id: "terminal", label: "Terminal", desc: "Integrated terminal and approval settings", icon: Terminal },
+  { id: "memory", label: "Memory", desc: "Persistent memory and retrieval", icon: Brain },
+  { id: "terminal", label: "Terminal", desc: "Integrated terminal and approval safeguards", icon: Terminal },
   { id: "backup", label: "Backup & Recovery", desc: "Database backups and restore", icon: DatabaseBackup },
-  { id: "system", label: "System", desc: "Runtime, database, and storage info", icon: Cpu },
+  { id: "system", label: "System", desc: "Runtime, database, and security notes", icon: Cpu },
 ];
-
-function MemoryChipPlaceholder() {
-  return <Save className="w-4 h-4" />;
-}
 
 export default function SettingsPage() {
   const {
@@ -253,7 +249,7 @@ export default function SettingsPage() {
         )}
 
         {/* Section navigation */}
-        <div className="flex gap-1 mb-6 overflow-x-auto scrollbar-hide sm:no-overflow">
+        <div role="tablist" aria-label="Settings sections" className="flex gap-1 mb-6 overflow-x-auto scrollbar-hide sm:no-overflow">
           {SECTIONS.map((section) => {
             const rows = rowsBySection[section.id] ?? [];
             const changedInSection = rows.some((r) => isChanged(r.key));
@@ -262,7 +258,9 @@ export default function SettingsPage() {
                 key={section.id}
                 type="button"
                 role="tab"
+                id={`settings-tab-${section.id}`}
                 aria-selected={activeSection === section.id}
+                aria-controls="settings-tabpanel"
                 onClick={() => setActiveSection(section.id)}
                 className={cn(
                   "flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap",
@@ -284,10 +282,152 @@ export default function SettingsPage() {
         </div>
 
         {/* Active section content */}
+        <div id="settings-tabpanel" role="tabpanel" aria-labelledby={`settings-tab-${activeSection}`}>
+        {activeSection === "backup" ? (
+        <SectionCard title="Backup & Restore" description="Local copies of the SQLite database stored in the application's backup folder." accent="orange">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busyBackup !== null}
+              onClick={() => void handleCreateBackup()}
+            >
+              <DatabaseBackup className="w-3 h-3" />
+              {busyBackup === "__create__" ? "Creating…" : "Create Backup"}
+            </Button>
+          </div>
+          {backupError && (
+            <div role="alert" className="mb-3 rounded-lg border border-viz-red/30 bg-viz-red/5 p-2.5">
+              <p className="text-xs text-viz-red">{backupError}</p>
+            </div>
+          )}
+          {backupNotice && (
+            <div role="status" className="mb-3 rounded-lg border border-neon-green/30 bg-neon-green/10 p-2.5">
+              <p className="text-xs text-neon-green">{backupNotice}</p>
+            </div>
+          )}
+          <p className="mb-3 text-[11px] leading-relaxed text-text-muted">
+            Backups are local copies of the SQLite database. Restoring replaces
+            the current database, so create a fresh backup first if needed.
+          </p>
+          {backupsLoading && backups.length === 0 ? (
+            <p className="py-4 text-center text-xs text-text-muted">
+              Loading backups…
+            </p>
+          ) : backups.length === 0 ? (
+            <p className="py-4 text-center text-xs text-text-muted">
+              No backups yet. Create one to snapshot the current database.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {backups.map((backup: { filename: string; size_bytes: number; created_at: string; checksum: string }) => (
+                <li
+                  key={backup.filename}
+                  className="flex flex-col gap-2 rounded-lg border border-border/60 bg-black-deep/40 p-2.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-mono text-[11px] text-text-primary">
+                      {backup.filename}
+                    </p>
+                    <p className="text-[10px] text-text-muted">
+                      {formatBackupSize(backup.size_bytes)} &middot;{" "}
+                      {formatBackupDate(backup.created_at)} &middot; checksum{" "}
+                      {backup.checksum.slice(0, 12)}…
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busyBackup !== null}
+                      onClick={() => void handleRestoreBackup(backup.filename)}
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      {busyBackup === backup.filename
+                        ? "Restoring…"
+                        : "Restore"}
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-3 flex justify-end">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={backupsLoading || busyBackup !== null}
+              onClick={() => void loadBackups()}
+            >
+              <Download className="w-3 h-3" />
+              Refresh
+            </Button>
+          </div>
+        </SectionCard>
+        ) : activeSection === "system" ? (
+        <>
+        <SectionCard title="System Information" description="Runtime, database, and security notes." accent="green">
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <Cpu className="w-4 h-4 text-text-muted" />
+              <div>
+                <p className="text-xs font-medium text-text-primary">
+                  Default Model
+                </p>
+                <p className="text-xs text-text-muted font-mono">
+                  {settings.default_model || "—"}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="w-4 h-4 rounded bg-neon-green/20 border border-neon-green/30 flex items-center justify-center">
+                <span className="text-[10px] text-neon-green">Local</span>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-text-primary">
+                  AI Runtime
+                </p>
+                <p className="text-xs text-text-muted">
+                  Local Ollama runtime. Live connection status is displayed in
+                  Providers and Models.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="w-4 h-4 rounded bg-neon-green/20 border border-neon-green/30 flex items-center justify-center">
+                <span className="text-[10px] text-neon-green">Local</span>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-text-primary">
+                  Database
+                </p>
+                <p className="text-xs text-text-muted">
+                  Local SQLite database managed by the backend process.
+                </p>
+              </div>
+            </div>
+          </div>
+        </SectionCard>
+
+        <SectionCard
+          title="Security"
+          description="No API keys or secrets are exposed in frontend responses. All credential handling is server-side."
+          accent="red"
+        >
+          <div className="flex items-start gap-2 rounded-lg border border-viz-red/30 bg-viz-red/5 p-3">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-viz-red" />
+            <p className="text-[11px] leading-relaxed text-text-secondary">
+              The terminal and AI subsystems run locally. Secret management is
+              handled server-side and never transmitted to the browser.
+            </p>
+          </div>
+        </SectionCard>
+        </>
+        ) : (
         <SectionCard
           title={SECTIONS.find((s) => s.id === activeSection)?.label ?? activeSection}
           description={SECTIONS.find((s) => s.id === activeSection)?.desc}
-          accent={activeSection === "ai" ? "purple" : activeSection === "backup" ? "orange" : "green"}
+          accent={activeSection === "ai" ? "purple" : "green"}
         >
           {loading ? (
             <div className="min-h-[300px] flex items-center justify-center">
@@ -296,6 +436,25 @@ export default function SettingsPage() {
             </div>
           ) : (
             <>
+              {activeSection === "general" && (
+                <div className="rounded-lg border border-border/50 p-3 text-[11px] leading-relaxed text-text-secondary">
+                  ELEVYN.LOG is local-first. The backend binds to loopback and all
+                  application settings are stored in the local SQLite database.
+                  There are no cloud sync, telemetry, or language preferences to
+                  configure in this build. Use the other tabs to adjust AI
+                  generation, memory retrieval, terminal safeguards, backups,
+                  and system details.
+                </div>
+              )}
+              {activeSection === "terminal" && (
+                <div className="rounded-lg border border-border/50 p-3 text-[11px] leading-relaxed text-text-secondary">
+                  Terminal sessions run in a local PTY. Commands that match a
+                  deny policy or require approval are intercepted by the local
+                  guard; approvals are reviewed in the Terminal AI assistant and
+                  Security modules. Terminal-specific limits are shown in the
+                  Terminal module rather than duplicated here.
+                </div>
+              )}
               {rowsBySection[activeSection]?.map((row) => {
                 const currentVal = pendingChanges[row.key] ?? settings[row.key] ?? "";
                 return (
@@ -364,144 +523,8 @@ export default function SettingsPage() {
           )}
         </SectionCard>
 
-        {/* Backup & Restore */}
-        <SectionCard title="Backup & Restore" description="Local copies of the SQLite database stored in the application's backup folder." accent="orange">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={busyBackup !== null}
-              onClick={() => void handleCreateBackup()}
-            >
-              <DatabaseBackup className="w-3 h-3" />
-              {busyBackup === "__create__" ? "Creating…" : "Create Backup"}
-            </Button>
-          </div>
-          {backupError && (
-            <div role="alert" className="mb-3 rounded-lg border border-viz-red/30 bg-viz-red/5 p-2.5">
-              <p className="text-xs text-viz-red">{backupError}</p>
-            </div>
-          )}
-          {backupNotice && (
-            <div className="mb-3 rounded-lg border border-neon-green/30 bg-neon-green/10 p-2.5">
-              <p className="text-xs text-neon-green">{backupNotice}</p>
-            </div>
-          )}
-          <p className="mb-3 text-[11px] leading-relaxed text-text-muted">
-            Backups are local copies of the SQLite database. Restoring replaces
-            the current database, so create a fresh backup first if needed.
-          </p>
-          {backupsLoading && backups.length === 0 ? (
-            <p className="py-4 text-center text-xs text-text-muted">
-              Loading backups…
-            </p>
-          ) : backups.length === 0 ? (
-            <p className="py-4 text-center text-xs text-text-muted">
-              No backups yet. Create one to snapshot the current database.
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {backups.map((backup: { filename: string; size_bytes: number; created_at: string; checksum: string }) => (
-                <li
-                  key={backup.filename}
-                  className="flex flex-col gap-2 rounded-lg border border-border/60 bg-black-deep/40 p-2.5 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-mono text-[11px] text-text-primary">
-                      {backup.filename}
-                    </p>
-                    <p className="text-[10px] text-text-muted">
-                      {formatBackupSize(backup.size_bytes)} &middot;{" "}
-                      {formatBackupDate(backup.created_at)} &middot; checksum{" "}
-                      {backup.checksum.slice(0, 12)}…
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={busyBackup !== null}
-                      onClick={() => void handleRestoreBackup(backup.filename)}
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      {busyBackup === backup.filename
-                        ? "Restoring…"
-                        : "Restore"}
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="mt-3 flex justify-end">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={backupsLoading || busyBackup !== null}
-              onClick={() => void loadBackups()}
-            >
-              <Download className="w-3 h-3" />
-              Refresh
-            </Button>
-          </div>
-        </SectionCard>
-
-        {/* System Information */}
-        <SectionCard title="System Information" description="Runtime, database, and storage details." accent="green">
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <Cpu className="w-4 h-4 text-text-muted" />
-              <div>
-                <p className="text-xs font-medium text-text-primary">
-                  Default Model
-                </p>
-                <p className="text-xs text-text-muted font-mono">
-                  {settings.default_model || "qwen3.5:4b"}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="w-4 h-4 rounded bg-neon-green/20 border border-neon-green/30 flex items-center justify-center">
-                <span className="text-[10px] text-neon-green">Local</span>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-text-primary">
-                  AI Runtime
-                </p>
-                <p className="text-xs text-text-muted">
-                  Ollama (local, 127.0.0.1:11434)
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="w-4 h-4 rounded bg-neon-green/20 border border-neon-green/30 flex items-center justify-center">
-                <span className="text-[10px] text-neon-green">Local</span>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-text-primary">
-                  Database
-                </p>
-                <p className="text-xs text-text-muted font-mono">
-                  data/elevyn.db (SQLite)
-                </p>
-              </div>
-            </div>
-          </div>
-        </SectionCard>
-
-        <SectionCard
-          title="Security"
-          description="No API keys or secrets are exposed in frontend responses. All credential handling is server-side."
-          accent="red"
-        >
-          <div className="flex items-start gap-2 rounded-lg border border-viz-red/30 bg-viz-red/5 p-3">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-viz-red" />
-            <p className="text-[11px] leading-relaxed text-text-secondary">
-              The terminal and AI subsystems run locally. Secret management is
-              handled server-side and never transmitted to the browser.
-            </p>
-          </div>
-        </SectionCard>
+        )}
+        </div>
       </div>
     </PageShell>
   );

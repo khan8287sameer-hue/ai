@@ -296,12 +296,12 @@ export function CommandHero({
             </span>
           </div>
 
-          <h1 className="dash-rise mt-6 max-w-2xl text-[2.15rem] font-semibold leading-[1.02] tracking-[-0.035em] text-text-primary sm:text-5xl xl:text-[3.4rem]">
+          <h2 className="dash-rise mt-6 max-w-2xl text-[2.15rem] font-semibold leading-[1.02] tracking-[-0.035em] text-text-primary sm:text-5xl xl:text-[3.4rem]">
             Command your local
             <span className="block bg-gradient-to-r from-viz-green via-viz-cyan to-viz-blue bg-clip-text text-transparent">
               intelligence.
             </span>
-          </h1>
+          </h2>
           <p className="mt-4 max-w-xl text-sm leading-relaxed text-text-secondary sm:text-[15px]">
             One operating surface for your local models, telemetry, activity and
             agent configuration. Every signal below is measured from this machine or

@@ -119,7 +119,7 @@ export default function ArtexWorkspacePage() {
             )}
             <Button
               onClick={() => {
-                if (reachable) window.open(consoleUrl, "_blank", "noopener");
+                if (reachable) window.open(`${consoleUrl}/login`, "_blank", "noopener");
               }}
               disabled={!reachable || loading}
             >
@@ -167,7 +167,7 @@ export default function ArtexWorkspacePage() {
               <div className="rounded-lg border border-border overflow-hidden bg-black-deep">
                 <iframe
                   title="ARTEX Console"
-                  src={`${BACKEND_URL}/artex-app`}
+                  src={`${BACKEND_URL}/artex-app/login`}
                   className="w-full h-[70vh] border-0"
                 />
               </div>

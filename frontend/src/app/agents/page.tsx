@@ -95,6 +95,7 @@ export default function AgentsPage() {
         name,
         instructions: newAgentInstructions.trim(),
         model: newAgentModel.trim() || "qwen3.5:4b",
+        permission_profile: newAgentRole,
       };
       if (editingId === null) {
         await createAgent(payload);
@@ -135,8 +136,18 @@ export default function AgentsPage() {
     }
   };
 
+  const handleEdit = (agent: Agent) => {
+    setEditingId(agent.id);
+    setNewAgentName(agent.name);
+    setNewAgentRole(agent.permission_profile || "analyst");
+    setNewAgentInstructions(agent.instructions || "");
+    setNewAgentModel(agent.model || "qwen3.5:4b");
+    setOpenCreate(true);
+  };
+
   const enabledCount = agents.filter((a) => a.is_enabled).length;
   const activeCount = agents.filter((a) => a.is_active).length;
+  const profileCount = new Set(agents.map((a) => a.permission_profile || "analyst")).size;
 
   const columns = useMemo<{ key: string; label: string }[]>(
     () => [
@@ -144,6 +155,7 @@ export default function AgentsPage() {
       { key: "role", label: "Role" },
       { key: "model", label: "Model" },
       { key: "status", label: "Status" },
+      { key: "actions", label: "Actions" },
     ],
     []
   );
@@ -153,18 +165,18 @@ export default function AgentsPage() {
       <div className="p-6">
         <PageHeader
           title="Agent Operations Centre"
-          subtitle="Configure, enable, and monitor AI agent profiles. Agents are configuration-only — autonomous orchestration is not yet implemented."
+          subtitle="Configure, enable, and monitor AI agent profiles. Assign agents to jobs in the orchestration Runs workspace."
         />
 
         <div className="grid gap-4 sm:grid-cols-4 mb-6">
-          {[enabledCount, activeCount, agents.length, 0].map((value, i) => {
+          {[enabledCount, activeCount, agents.length, profileCount].map((value, i) => {
             const labels = [
               "Enabled",
               "Active",
               "Total agents",
-              "Orchestration runtime",
+              "Permission profiles",
             ];
-            const variants = ["green", "cyan", "purple", "red"] as const;
+            const variants = ["green", "cyan", "purple", "orange"] as const;
             return (
               <SectionCard
                 key={i}
@@ -175,12 +187,11 @@ export default function AgentsPage() {
               >
                 <div className="flex items-end gap-1">
                   <span className="text-3xl font-mono font-bold text-text-primary">
-                    {value === 0 && i === 3 ? "—" : value}
+                    {value}
                   </span>
-                  {i === 3 && <span className="text-xs text-text-muted ml-1">unsupported</span>}
                 </div>
                 <p className="mt-1 text-[10px] text-text-muted uppercase tracking-wider">
-                  {value === 0 && i === 3 ? "Not yet implemented" : labels[i]}
+                  {labels[i]}
                 </p>
               </SectionCard>
             );
@@ -215,9 +226,9 @@ export default function AgentsPage() {
               columns={columns}
               data={agents}
               rowKey="id"
-              renderCell={(value, row) => {
-                if (value === "name") return <span key="name">{row.name}</span>;
-                if (value === "role") {
+              renderCell={(value, row, col) => {
+                if (col.key === "name") return <span key="name">{row.name}</span>;
+                if (col.key === "role") {
                   const Icon = AGENT_ICONS[row.permission_profile?.toLowerCase() ?? "analyst"] ?? Bot;
                   return (
                     <span className="flex items-center gap-1.5">
@@ -226,12 +237,12 @@ export default function AgentsPage() {
                     </span>
                   );
                 }
-                if (value === "model") {
+                if (col.key === "model") {
                   return (
                     <span className="font-mono text-text-secondary">{row.model}</span>
                   );
                 }
-                if (value === "status") {
+                if (col.key === "status") {
                   return (
                     <Badge
                       variant={row.is_enabled ? "success" : "destructive"}
@@ -241,7 +252,42 @@ export default function AgentsPage() {
                     </Badge>
                   );
                 }
-                return null;
+                if (col.key === "actions") {
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleEdit(row)}
+                        aria-label={`Edit ${row.name}`}
+                        data-testid={`edit-agent-${row.id}`}
+                      >
+                        <Edit2 className="h-3 w-3" aria-hidden />
+                        Edit
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleToggleEnabled(row)}
+                        aria-label={`${row.is_enabled ? "Disable" : "Enable"} ${row.name}`}
+                        data-testid={`toggle-agent-${row.id}`}
+                      >
+                        {row.is_enabled ? "Disable" : "Enable"}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleDelete(row.id)}
+                        aria-label={`Delete ${row.name}`}
+                        data-testid={`delete-agent-${row.id}`}
+                      >
+                        <Trash2 className="h-3 w-3" aria-hidden />
+                        Delete
+                      </Button>
+                    </div>
+                  );
+                }
+                return <span>{String(value ?? "")}</span>;
               }}
             />
           )}
@@ -249,22 +295,30 @@ export default function AgentsPage() {
 
         <SectionCard
           title="About agents"
-          description="Agent records store identity, instructions, model assignment, and permission profile. Running an agent autonomously or attaching one to a conversation is not yet implemented."
+          description="Agent records store identity, instructions, model assignment, and permission profile. Orchestrated jobs and terminal/guard approvals run from the Runs workspace."
           accent="green"
         >
           <div className="flex items-start gap-2 rounded-lg border border-neon-green/20 bg-neon-green/5 p-3">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-neon-green" />
             <p className="text-[11px] leading-relaxed text-text-secondary">
-              Agents are stored as configuration only. Enabling/disabling
-              controls whether an agent is eligible for use; no autonomous
-              execution engine exists in this build.
+              Agents are configuration records used by orchestrated runs and
+              tool grants. Enabling/disabling controls whether an agent is
+              eligible for use. Delete, edit, enable/disable and role changes
+              take effect immediately.{" "}
+              <a href="/runs" className="text-viz-cyan hover:underline">
+                Open Runs
+              </a>
+              .
             </p>
           </div>
         </SectionCard>
 
         <Dialog
           open={openCreate}
-          onOpenChange={setOpenCreate}
+          onOpenChange={(open) => {
+            setOpenCreate(open);
+            if (!open) setEditingId(null);
+          }}
           title={editingId === null ? "Create Agent" : "Edit Agent"}
           description="Define the agent's identity, role, instructions, and model assignment."
         >
@@ -319,7 +373,15 @@ export default function AgentsPage() {
             </div>
           </div>
           <div className="mt-6 flex gap-2">
-            <Button variant="ghost" size="sm" disabled={saving} onClick={() => setOpenCreate(false)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={saving}
+              onClick={() => {
+                setOpenCreate(false);
+                setEditingId(null);
+              }}
+            >
               Cancel
             </Button>
             <Button

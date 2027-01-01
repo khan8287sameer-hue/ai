@@ -321,6 +321,12 @@ export default function OsintPage() {
   // Observations state
   const [observations, setObservations] = useState<Observation[]>([]);
   const [observationsLoading, setObservationsLoading] = useState(false);
+  const [newObsOpen, setNewObsOpen] = useState(false);
+  const [newObsLoading, setNewObsLoading] = useState(false);
+  const [newObsRaw, setNewObsRaw] = useState("");
+  const [newObsSource, setNewObsSource] = useState("");
+  const [newObsCollector, setNewObsCollector] = useState("manual");
+  const [newObsConfidence, setNewObsConfidence] = useState("medium");
 
   const loadObservations = useCallback(async () => {
     if (!selectedInvId) return;
@@ -335,9 +341,75 @@ export default function OsintPage() {
     }
   }, [selectedInvId]);
 
+  const handleCreateObservation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedInvId || !newObsRaw.trim() || newObsLoading) return;
+    setNewObsLoading(true);
+    setInvError(null);
+    try {
+      const payload: ObservationCreate = {
+        investigation_id: selectedInvId,
+        observation_type: "raw",
+        raw_observation: newObsRaw.trim(),
+        normalized_observation: newObsRaw.trim(),
+        source: newObsSource.trim() || "manual",
+        collector_name: newObsCollector.trim() || "manual",
+        confidence: newObsConfidence,
+      };
+      await createOsintObservation(payload);
+      await loadObservations();
+      await loadDashboard();
+      setNewObsOpen(false);
+      setNewObsRaw("");
+      setNewObsSource("");
+      setNewObsCollector("manual");
+      setNewObsConfidence("medium");
+    } catch (err) {
+      setInvError(err instanceof Error ? err.message : "Failed to create observation");
+    } finally {
+      setNewObsLoading(false);
+    }
+  };
+
   // Evidence state
   const [evidence, setEvidence] = useState<EvidenceItem[]>([]);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const [newEvOpen, setNewEvOpen] = useState(false);
+  const [newEvLoading, setNewEvLoading] = useState(false);
+  const [newEvText, setNewEvText] = useState("");
+  const [newEvCollector, setNewEvCollector] = useState("manual");
+  const [newEvSourceUrl, setNewEvSourceUrl] = useState("");
+  const [newEvConfidence, setNewEvConfidence] = useState("medium");
+
+  const handleCreateEvidence = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedInvId || !newEvText.trim() || newEvLoading) return;
+    setNewEvLoading(true);
+    setInvError(null);
+    try {
+      const payload: EvidenceCreate = {
+        investigation_id: selectedInvId,
+        evidence_type: "note",
+        original_observation: newEvText.trim(),
+        normalized_observation: newEvText.trim(),
+        collector_name: newEvCollector.trim() || "manual",
+        source_url: newEvSourceUrl.trim() || undefined,
+        confidence: newEvConfidence,
+      };
+      await createOsintEvidence(payload);
+      await loadEvidence();
+      await loadDashboard();
+      setNewEvOpen(false);
+      setNewEvText("");
+      setNewEvCollector("manual");
+      setNewEvSourceUrl("");
+      setNewEvConfidence("medium");
+    } catch (err) {
+      setInvError(err instanceof Error ? err.message : "Failed to create evidence");
+    } finally {
+      setNewEvLoading(false);
+    }
+  };
 
   const loadEvidence = useCallback(async () => {
     if (!selectedInvId) return;
@@ -1160,14 +1232,25 @@ export default function OsintPage() {
           <>
             <SectionCard title="Observations" description="Raw and normalized collector observations with source attribution.">
               <div className="flex items-center justify-between mb-4">
-                <Button
-                  onClick={() => {
-                    if (selectedInvId) loadObservations();
-                  }}
-                  disabled={observationsLoading || !selectedInvId}
-                >
-                  <RefreshCw className="h-4 w-4 mr-2" /> Refresh
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    onClick={() => {
+                      if (selectedInvId) setNewObsOpen(true);
+                      else setInvError("Select an investigation first");
+                    }}
+                    disabled={!selectedInvId}
+                  >
+                    <Plus className="h-4 w-4 mr-2" /> Add Observation
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      if (selectedInvId) loadObservations();
+                    }}
+                    disabled={observationsLoading || !selectedInvId}
+                  >
+                    <RefreshCw className="h-4 w-4 mr-2" /> Refresh
+                  </Button>
+                </div>
               </div>
 
               {observationsLoading ? (
@@ -1175,12 +1258,11 @@ export default function OsintPage() {
               ) : observations.length === 0 ? (
                 <EmptyState
                   title="No observations yet"
-                  description="Collector observations will appear here after data collection."
+                  description="Collector observations will appear here after data collection, or add one manually."
                   actionLabel="Create Observation"
                   onAction={() => {
-                    if (selectedInvId) {
-                      setInvError("Observation creation via API coming soon. Use the backend directly.");
-                    }
+                    if (selectedInvId) setNewObsOpen(true);
+                    else setInvError("Select an investigation first");
                   }}
                   icon={Database}
                 />
@@ -1234,6 +1316,80 @@ export default function OsintPage() {
                 </div>
               )}
             </SectionCard>
+
+            <Dialog
+              open={newObsOpen}
+              onOpenChange={setNewObsOpen}
+              title="Create Observation"
+              description={
+                selectedInvId
+                  ? "Add a manually recorded observation to the selected investigation."
+                  : "Select an investigation first."
+              }
+            >
+              <form onSubmit={handleCreateObservation} className="flex flex-col gap-4">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="osint-obs-raw" className="text-[10px] font-medium text-text-secondary uppercase tracking-wider">
+                    Observation
+                  </label>
+                  <Textarea
+                    id="osint-obs-raw"
+                    value={newObsRaw}
+                    onChange={(e) => setNewObsRaw(e.target.value)}
+                    placeholder="Describe what was observed, including exact values."
+                    rows={3}
+                    required
+                  />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="osint-obs-source" className="text-[10px] font-medium text-text-secondary uppercase tracking-wider">
+                      Source
+                    </label>
+                    <Input
+                      id="osint-obs-source"
+                      value={newObsSource}
+                      onChange={(e) => setNewObsSource(e.target.value)}
+                      placeholder="e.g. manual review"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="osint-obs-collector" className="text-[10px] font-medium text-text-secondary uppercase tracking-wider">
+                      Collector
+                    </label>
+                    <Input
+                      id="osint-obs-collector"
+                      value={newObsCollector}
+                      onChange={(e) => setNewObsCollector(e.target.value)}
+                      placeholder="manual"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="osint-obs-confidence" className="text-[10px] font-medium text-text-secondary uppercase tracking-wider">
+                      Confidence
+                    </label>
+                    <select
+                      id="osint-obs-confidence"
+                      value={newObsConfidence}
+                      onChange={(e) => setNewObsConfidence(e.target.value)}
+                      className="rounded-lg border border-border bg-black-deep px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-neon-green"
+                    >
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button type="button" variant="ghost" onClick={() => setNewObsOpen(false)} disabled={newObsLoading}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={newObsLoading || !newObsRaw.trim()}>
+                    {newObsLoading ? "Saving…" : "Create Observation"}
+                  </Button>
+                </div>
+              </form>
+            </Dialog>
           </>
         )}
 
@@ -1241,14 +1397,25 @@ export default function OsintPage() {
           <>
             <SectionCard title="Evidence Vault" description="Verified evidence items with SHA-256 content hashes and full provenance.">
               <div className="flex items-center justify-between mb-4">
-                <Button
-                  onClick={() => {
-                    if (selectedInvId) loadEvidence();
-                  }}
-                  disabled={evidenceLoading || !selectedInvId}
-                >
-                  <RefreshCw className="h-4 w-4 mr-2" /> Refresh
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    onClick={() => {
+                      if (selectedInvId) setNewEvOpen(true);
+                      else setInvError("Select an investigation first");
+                    }}
+                    disabled={!selectedInvId}
+                  >
+                    <Plus className="h-4 w-4 mr-2" /> Add Evidence
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      if (selectedInvId) loadEvidence();
+                    }}
+                    disabled={evidenceLoading || !selectedInvId}
+                  >
+                    <RefreshCw className="h-4 w-4 mr-2" /> Refresh
+                  </Button>
+                </div>
               </div>
 
               {evidenceLoading ? (
@@ -1256,7 +1423,12 @@ export default function OsintPage() {
               ) : evidence.length === 0 ? (
                 <EmptyState
                   title="No evidence items yet"
-                  description="Evidence items are created from verified observations."
+                  description="Evidence items are created from verified observations, or add a manual evidence note."
+                  actionLabel="Create Evidence"
+                  onAction={() => {
+                    if (selectedInvId) setNewEvOpen(true);
+                    else setInvError("Select an investigation first");
+                  }}
                   icon={Database}
                 />
               ) : (
@@ -1311,6 +1483,76 @@ export default function OsintPage() {
                 </div>
               )}
             </SectionCard>
+
+            <Dialog
+              open={newEvOpen}
+              onOpenChange={setNewEvOpen}
+              title="Create Evidence"
+              description="Add a manual evidence note with provenance. A SHA-256 content hash is computed by the backend."
+            >
+              <form onSubmit={handleCreateEvidence} className="flex flex-col gap-4">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="osint-ev-text" className="text-[10px] font-medium text-text-secondary uppercase tracking-wider">
+                    Evidence note
+                  </label>
+                  <Textarea
+                    id="osint-ev-text"
+                    value={newEvText}
+                    onChange={(e) => setNewEvText(e.target.value)}
+                    placeholder="Describe the evidence and why it matters."
+                    rows={3}
+                    required
+                  />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="osint-ev-collector" className="text-[10px] font-medium text-text-secondary uppercase tracking-wider">
+                      Collector
+                    </label>
+                    <Input
+                      id="osint-ev-collector"
+                      value={newEvCollector}
+                      onChange={(e) => setNewEvCollector(e.target.value)}
+                      placeholder="manual"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="osint-ev-url" className="text-[10px] font-medium text-text-secondary uppercase tracking-wider">
+                      Source URL (optional)
+                    </label>
+                    <Input
+                      id="osint-ev-url"
+                      value={newEvSourceUrl}
+                      onChange={(e) => setNewEvSourceUrl(e.target.value)}
+                      placeholder="https://example.com/reference"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="osint-ev-confidence" className="text-[10px] font-medium text-text-secondary uppercase tracking-wider">
+                      Confidence
+                    </label>
+                    <select
+                      id="osint-ev-confidence"
+                      value={newEvConfidence}
+                      onChange={(e) => setNewEvConfidence(e.target.value)}
+                      className="rounded-lg border border-border bg-black-deep px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-neon-green"
+                    >
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button type="button" variant="ghost" onClick={() => setNewEvOpen(false)} disabled={newEvLoading}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={newEvLoading || !newEvText.trim()}>
+                    {newEvLoading ? "Saving…" : "Create Evidence"}
+                  </Button>
+                </div>
+              </form>
+            </Dialog>
           </>
         )}
 

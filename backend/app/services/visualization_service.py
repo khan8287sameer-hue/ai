@@ -621,8 +621,8 @@ def get_overview(window: str = "7d", surface: Optional[Dict[str, Any]] = None) -
         "loopback_only": settings.BACKEND_HOST in ("127.0.0.1", "localhost", "::1"),
         "cors_origins": cors_origins,
         "tools_simulated": True,
-        "agent_orchestration": False,
-        "knowledge_rag": False,
+        "agent_orchestration": True,
+        "knowledge_rag": True,
         "memory_retrieval_enabled": app_settings.get("memory_retrieval_enabled", "true") == "true",
         "memory_retrieval_mode": "static_top_5_context_injection",
         "git_remote_policy": "GitHub HTTPS only (clone / remote update)",
@@ -665,7 +665,7 @@ def get_overview(window: str = "7d", surface: Optional[Dict[str, Any]] = None) -
             "enabled": int(agent_row["enabled"]) if agent_row else 0,
             "active_flag": int(agent_row["active"]) if agent_row else 0,
             "activity_logs": counts["agent_activity"],
-            "orchestration_engine": False,
+            "orchestration_engine": True,
         },
         "tools": {
             "total": int(tool_row["total"]) if tool_row else 0,
@@ -1042,11 +1042,11 @@ def get_topology(window: str = "7d") -> Dict[str, Any]:
             k["title"],
             "knowledge",
             f"{k.get('category') or 'general'} · {chars} chars",
-            f"Knowledge Base document in category '{k.get('category') or 'general'}'. Indexed with SQLite FTS5; not embedded and not injected into chat prompts (no RAG).",
+            f"Knowledge Base document in category '{k.get('category') or 'general'}'. Indexed with SQLite FTS5 and optionally embedded for hybrid RAG retrieval.",
             weight=2 + min(5, chars / 2000),
             metadata={"category": k.get("category"), "characters": chars, "updated_at": k.get("updated_at")},
         )
-        add_edge("core", f"knowledge:{kid}", "indexed", "FTS5 index (no RAG)", 1)
+        add_edge("core", f"knowledge:{kid}", "indexed", "hybrid RAG index", 1)
 
     # Memory entries.
     for mem in memory_entries:
@@ -1121,8 +1121,8 @@ def get_topology(window: str = "7d") -> Dict[str, Any]:
             f"agent:{aid}",
             a["name"],
             "agent",
-            ("enabled" if a.get("is_enabled") else "disabled") + f" · {a.get('permission_profile') or 'restricted'} · no orchestration engine",
-            (a.get("description") or "Configured agent record.") + f" Activity log entries: {logs}. Agents are configuration records; no autonomous execution, delegation or agent-to-agent messaging exists.",
+            ("enabled" if a.get("is_enabled") else "disabled") + f" · {a.get('permission_profile') or 'restricted'} · orchestration engine available",
+            (a.get("description") or "Configured agent record.") + f" Activity log entries: {logs}. Agents are used by the orchestration engine for bounded jobs and task delegation; direct agent-to-agent messaging is not implemented.",
             weight=2 + min(5, float(logs) * 0.5),
             metadata={
                 "enabled": bool(a.get("is_enabled")),
@@ -1134,10 +1134,10 @@ def get_topology(window: str = "7d") -> Dict[str, Any]:
                 "completed_logs": int(stats.get("completed", 0)),
                 "failed_logs": int(stats.get("failed", 0)),
                 "last_activity_at": stats.get("last_at"),
-                "orchestration_engine": False,
+                "orchestration_engine": True,
             },
         )
-        add_edge("core", f"agent:{aid}", "registry", "configured agent (no orchestration)", 1)
+        add_edge("core", f"agent:{aid}", "registry", "configured agent (orchestration available)", 1)
 
         if model_name:
             if model_name not in runtime_models:
@@ -1392,12 +1392,12 @@ def get_ai_graph(window: str = "7d") -> Dict[str, Any]:
         "Orchestrator Core",
         "core",
         "elevyn.log · FastAPI + SQLite",
-        "Central local backend. It handles chat streaming, persistence and configured registries. There is no autonomous agent orchestrator, task delegation or agent-to-agent messaging engine.",
+        "Central local backend. It handles chat streaming, persistence, registries, and the bounded multi-agent orchestration engine (jobs + task delegation). Direct agent-to-agent messaging is not implemented.",
         weight=8,
         metadata={
             "streaming_messages": streaming_count,
-            "orchestration_engine": False,
-            "task_delegation": "not_implemented",
+            "orchestration_engine": True,
+            "task_delegation": "implemented",
             "agent_to_agent_messaging": "not_implemented",
             "active_conversations": conversation_total,
         },
@@ -1410,18 +1410,18 @@ def get_ai_graph(window: str = "7d") -> Dict[str, Any]:
         "knowledge_hub",
         "Knowledge Base",
         "knowledge",
-        f"{k_docs} documents · FTS5 index only",
-        "Local knowledge CRUD with SQLite FTS5 search. No embeddings, no semantic retrieval and no RAG context injection into chat.",
+        f"{k_docs} documents · FTS5 + hybrid RAG",
+        "Local knowledge CRUD with SQLite FTS5 search and hybrid RAG (embeddings when Ollama is available).",
         weight=2 + min(5, float(k_docs)),
         metadata={
             "documents": k_docs,
             "characters": k_chars,
             "categories": knowledge_categories,
-            "rag": False,
+            "rag": True,
             "fts5": True,
         },
     )
-    add_edge("core", "knowledge_hub", "indexed", "FTS5 index only · no RAG", 1 + min(4, k_docs * 0.2))
+    add_edge("core", "knowledge_hub", "indexed", "FTS5 + hybrid RAG", 1 + min(4, k_docs * 0.2))
 
     memory_total = int(memory_totals["total"]) if memory_totals else 0
     memory_scoped = int(memory_totals["scoped"]) if memory_totals else 0
@@ -1499,8 +1499,8 @@ def get_ai_graph(window: str = "7d") -> Dict[str, Any]:
             f"agent:{aid}",
             a["name"],
             "agent",
-            ("enabled" if a.get("is_enabled") else "disabled") + " · configured · no orchestration engine",
-            (a.get("description") or "Agent configuration record.") + f" Recorded activity log entries: {log_total}. Agents are not executed autonomously and do not delegate tasks.",
+            ("enabled" if a.get("is_enabled") else "disabled") + " · configured · orchestration engine available",
+            (a.get("description") or "Agent configuration record.") + f" Recorded activity log entries: {log_total}. Agents are used by the orchestration engine for bounded jobs and task delegation.",
             weight=2 + min(5, float(log_total) * 0.5),
             metadata={
                 "enabled": bool(a.get("is_enabled")),
@@ -1512,10 +1512,10 @@ def get_ai_graph(window: str = "7d") -> Dict[str, Any]:
                 "completed_logs": int(logs.get("completed", 0)),
                 "failed_logs": int(logs.get("failed", 0)),
                 "last_activity_at": logs.get("last_at"),
-                "orchestration_engine": False,
+                "orchestration_engine": True,
             },
         )
-        add_edge("core", f"agent:{aid}", "configured", "configured record · no orchestration", 1)
+        add_edge("core", f"agent:{aid}", "configured", "configured record · orchestration available", 1)
         if model_name:
             if model_name not in runtime_models and f"model:{model_name}" not in nodes:
                 add_node(
@@ -1682,12 +1682,12 @@ def get_ai_graph(window: str = "7d") -> Dict[str, Any]:
         "events": mapped_events,
         "event_total": len(mapped_events),
         "orchestration": {
-            "engine_implemented": False,
-            "task_delegation": "not_implemented",
+            "engine_implemented": True,
+            "task_delegation": "implemented",
             "agent_to_agent_messages": 0,
             "recorded_events_in_window": len(events),
             "recent_tool_executions": recent_tool_executions,
-            "note": "No orchestration engine exists. Agents are configuration records and tool executions are simulated. Event particles represent persisted activity log entries and conversation/config records from the selected window, not live autonomous work.",
+            "note": "The orchestration engine plans jobs into bounded tasks and delegates them to role-scoped workers via /api/orchestration and /api/jobs. Direct agent-to-agent messaging is not implemented, and legacy tool registry executions are simulated. Event particles replay persisted activity events from the selected window.",
         },
         "truncated_agents": agent_total > AI_LIMITS["agents"],
         "truncated_tools": tool_total > AI_LIMITS["tools"],

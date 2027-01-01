@@ -72,6 +72,18 @@ def list_local_projects(
                 "The path is validated before registration.",
 )
 def create_local_project(payload: LocalProjectCreate):
+    # Duplicate paths are rejected with 409 instead of an uncaught DB IntegrityError.
+    existing = repositories.get_local_project_by_path(payload.absolute_path)
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "detail": "A local project is already registered for this path",
+                "type": "duplicate_path",
+                "existing_project_id": existing.get("id"),
+            },
+        )
+
     # Validate the path first
     validation = repositories.validate_local_path(payload.absolute_path)
     if not validation["valid"]:

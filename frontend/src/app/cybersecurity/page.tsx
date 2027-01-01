@@ -8,6 +8,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { DataTable } from "@/components/ui/data-table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Dialog } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { CapabilitySkillsPanel } from "@/components/capabilities/CapabilitySkillsPanel";
 import { cn } from "@/lib/utils";
 import {
   Activity,
@@ -123,40 +126,61 @@ export interface CyberThreatIntelResponse {
 }
 
 // ---- API fetchers ----
-async function fetchCyberTools(): Promise<CyberToolResponse[]> {
-  const res = await fetch("http://127.0.0.1:8000/api/cybersecurity/tools");
-  if (!res.ok) return [];
+const BACKEND_URL =
+  process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:8000";
+
+async function fetchCyberJson<T>(
+  path: string,
+  listKey: string
+): Promise<T[]> {
+  const res = await fetch(`${BACKEND_URL}${path}`);
+  if (!res.ok) {
+    throw new Error(`${path} failed (${res.status})`);
+  }
   const data = await res.json();
-  return data.tools || [];
+  return data[listKey] || [];
 }
 
-async function fetchCyberAssessments(): Promise<CyberAssessmentResponse[]> {
-  const res = await fetch("http://127.0.0.1:8000/api/cybersecurity/assessments");
-  if (!res.ok) return [];
-  const data = await res.json();
-  return data.assessments || [];
-}
+const fetchCyberTools = () =>
+  fetchCyberJson<CyberToolResponse>("/api/cybersecurity/tools", "tools");
 
-async function fetchCyberFindings(): Promise<CyberFindingResponse[]> {
-  const res = await fetch("http://127.0.0.1:8000/api/cybersecurity/findings");
-  if (!res.ok) return [];
-  const data = await res.json();
-  return data.findings || [];
-}
+const fetchCyberAssessments = () =>
+  fetchCyberJson<CyberAssessmentResponse>(
+    "/api/cybersecurity/assessments",
+    "assessments"
+  );
 
-async function fetchCyberAssets(): Promise<CyberAssetInventoryResponse[]> {
-  const res = await fetch("http://127.0.0.1:8000/api/cybersecurity/assets");
-  if (!res.ok) return [];
-  const data = await res.json();
-  return data.assets || [];
-}
+const fetchCyberFindings = () =>
+  fetchCyberJson<CyberFindingResponse>(
+    "/api/cybersecurity/findings",
+    "findings"
+  );
 
-async function fetchCyberThreatIntel(): Promise<CyberThreatIntelResponse[]> {
-  const res = await fetch("http://127.0.0.1:8000/api/cybersecurity/threat-intel");
-  if (!res.ok) return [];
-  const data = await res.json();
-  return data.records || [];
-}
+const fetchCyberAssets = () =>
+  fetchCyberJson<CyberAssetInventoryResponse>(
+    "/api/cybersecurity/assets",
+    "assets"
+  );
+
+const fetchCyberThreatIntel = () =>
+  fetchCyberJson<CyberThreatIntelResponse>(
+    "/api/cybersecurity/threat-intel",
+    "records"
+  );
+
+const CYBER_DOMAINS = [
+  { value: "reconnaissance", label: "Reconnaissance" },
+  { value: "web_app_security", label: "Web App Security" },
+  { value: "vulnerability_assessment", label: "Vulnerability Assessment" },
+  { value: "network_security", label: "Network Security" },
+  { value: "source_code_security", label: "Source Code Security" },
+  { value: "cloud_infrastructure", label: "Cloud Infrastructure" },
+  { value: "osint_threat_intel", label: "OSINT / Threat Intel" },
+  { value: "digital_forensics", label: "Digital Forensics" },
+  { value: "malware_analysis", label: "Malware Analysis" },
+  { value: "security_automation", label: "Security Automation" },
+  { value: "utility", label: "Utility" },
+];
 
 const RISK_BADGE: Record<string, string> = {
   low: "border-viz-green/30 bg-viz-green/10 text-viz-green",
@@ -188,6 +212,15 @@ export default function CybersecurityPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("overview");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createSaving, setCreateSaving] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const [newDomain, setNewDomain] = useState("reconnaissance");
+  const [newTarget, setNewTarget] = useState("");
+  const [newDescription, setNewDescription] = useState("");
+  const [newScope, setNewScope] = useState("local_lab");
+  const [newNetwork, setNewNetwork] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
@@ -198,26 +231,81 @@ export default function CybersecurityPage() {
         fetchCyberAssets(),
         fetchCyberThreatIntel(),
       ]);
+      const failures: string[] = [];
       if (t.status === "fulfilled") setTools(t.value);
+      else failures.push("tools");
       if (a.status === "fulfilled") setAssessments(a.value);
+      else failures.push("assessments");
       if (f.status === "fulfilled") setFindings(f.value);
+      else failures.push("findings");
       if (as.status === "fulfilled") setAssets(as.value);
+      else failures.push("assets");
       if (ti.status === "fulfilled") setThreatIntel(ti.value);
-      if (
-        t.status === "rejected" &&
-        a.status === "rejected" &&
-        f.status === "rejected" &&
-        as.status === "rejected" &&
-        ti.status === "rejected"
-      ) {
-        setError("Failed to load cybersecurity data");
-      }
+      else failures.push("threat intel");
+      setError(
+        failures.length > 0
+          ? `Failed to load cybersecurity data (${failures.join(", ")}). Check the local backend.`
+          : null
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load cybersecurity data");
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleCreateAssessment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim() || !newTarget.trim() || createSaving) return;
+    setCreateSaving(true);
+    setCreateError(null);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/cybersecurity/assessments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newName.trim(),
+          description: newDescription.trim(),
+          domain: newDomain,
+          target: newTarget.trim(),
+          authorized_scope: newScope,
+          excluded_targets: [],
+          permitted_operations: ["passive_recon"],
+          rate_limit_per_minute: 10,
+          max_duration_seconds: 300,
+          network_permission: newNetwork,
+        }),
+      });
+      if (!res.ok) {
+        let message = `Failed to create assessment (${res.status})`;
+        try {
+          const detail = await res.json();
+          if (typeof detail.detail === "string") message = detail.detail;
+          else if (detail.detail?.detail) message = String(detail.detail.detail);
+          else if (Array.isArray(detail.detail)) {
+            message = detail.detail.map((d: { msg?: string }) => d.msg).filter(Boolean).join("; ") || message;
+          }
+        } catch {
+          // keep fallback message
+        }
+        throw new Error(message);
+      }
+      setCreateOpen(false);
+      setNewName("");
+      setNewTarget("");
+      setNewDescription("");
+      setNewDomain("reconnaissance");
+      setNewScope("local_lab");
+      setNewNetwork(false);
+      setActiveTab("assessments");
+      setLoading(true);
+      await loadAll();
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : "Failed to create assessment");
+    } finally {
+      setCreateSaving(false);
+    }
+  };
 
   useEffect(() => {
     // Initial fetch: state updates happen only after async responses resolve.
@@ -296,7 +384,7 @@ export default function CybersecurityPage() {
         </div>
 
         {/* Tab navigation */}
-        <div className="flex gap-1 overflow-x-auto scrollbar-hide sm:no-overflow mb-6">
+        <div role="tablist" aria-label="Cybersecurity sections" className="flex gap-1 overflow-x-auto scrollbar-hide sm:no-overflow mb-6">
           {(
             [
               { id: "overview", label: "Overview", icon: Activity },
@@ -314,6 +402,9 @@ export default function CybersecurityPage() {
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
+                aria-controls="cyber-tabpanel"
                 onClick={() => setActiveTab(tab.id)}
                 className={cn(
                   "flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap",
@@ -330,7 +421,10 @@ export default function CybersecurityPage() {
         </div>
 
         {/* Tab content */}
-        <SectionCard title={activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}>
+        <SectionCard
+          title={activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
+        >
+          <div id="cyber-tabpanel" role="tabpanel">
           {loading && (
             <div className="min-h-[300px] flex items-center justify-center">
               <div className="h-8 w-8 rounded-full border-2 border-border/50 border-t-viz-cyan animate-spin mb-3" />
@@ -509,24 +603,37 @@ export default function CybersecurityPage() {
           )}
 
           {activeTab === "skills" && (
-            <EmptyState
-              title="Skills Library"
-              description="Cybersecurity skills library — reusable security workflows. Coming in a future phase."
-              icon={Bot}
-              accent="purple"
-            />
+            <div className="space-y-4">
+              <p className="text-[10px] text-text-secondary">
+                Security-oriented skills from the universal capability registry.
+                Health badges show whether each skill is operational on this host.
+              </p>
+              <CapabilitySkillsPanel />
+            </div>
           )}
 
           {activeTab === "assessments" && (
             <div className="space-y-4">
-              <p className="text-[10px] text-text-secondary">
-                Authorized security assessments with scope controls and approval
-                workflow. Create assessments to run authorized security testing.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[10px] text-text-secondary">
+                  Authorized security assessments with scope controls and approval
+                  workflow. Create assessments to run authorized security testing.
+                </p>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  data-testid="create-cyber-assessment"
+                  onClick={() => setCreateOpen(true)}
+                >
+                  Create Assessment
+                </Button>
+              </div>
               {assessments.length === 0 ? (
                 <EmptyState
                   title="No assessments yet"
                   description="Create your first authorized security assessment."
+                  actionLabel="Create Assessment"
+                  onAction={() => setCreateOpen(true)}
                   icon={Radar}
                   accent="cyan"
                 />
@@ -744,7 +851,116 @@ export default function CybersecurityPage() {
               )}
             </div>
           )}
+          </div>
         </SectionCard>
+
+        <Dialog
+          open={createOpen}
+          onOpenChange={(open) => {
+            setCreateOpen(open);
+            if (!open) setCreateError(null);
+          }}
+          title="Create Security Assessment"
+          description="Define the authorized scope. Passive operations only by default; no external network access unless explicitly enabled."
+        >
+          <form onSubmit={handleCreateAssessment} className="space-y-3">
+            {createError && (
+              <p role="alert" className="rounded-md border border-viz-red/30 bg-viz-red/5 p-2 text-xs text-viz-red">
+                {createError}
+              </p>
+            )}
+            <div>
+              <label htmlFor="cyber-assess-name" className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-text-muted">
+                Name
+              </label>
+              <Input
+                id="cyber-assess-name"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="e.g. Example.com passive recon"
+                required
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="cyber-assess-domain" className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-text-muted">
+                  Domain
+                </label>
+                <select
+                  id="cyber-assess-domain"
+                  value={newDomain}
+                  onChange={(e) => setNewDomain(e.target.value)}
+                  className="w-full rounded-md border border-border bg-black-deep px-3 py-2 text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-neon-green"
+                >
+                  {CYBER_DOMAINS.map((d) => (
+                    <option key={d.value} value={d.value}>{d.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="cyber-assess-scope" className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-text-muted">
+                  Authorized scope
+                </label>
+                <select
+                  id="cyber-assess-scope"
+                  value={newScope}
+                  onChange={(e) => setNewScope(e.target.value)}
+                  className="w-full rounded-md border border-border bg-black-deep px-3 py-2 text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-neon-green"
+                >
+                  <option value="local_lab">Local lab</option>
+                  <option value="user_owned">User owned</option>
+                  <option value="authorized_external">Authorized external</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label htmlFor="cyber-assess-target" className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-text-muted">
+                Target
+              </label>
+              <Input
+                id="cyber-assess-target"
+                value={newTarget}
+                onChange={(e) => setNewTarget(e.target.value)}
+                placeholder="e.g. example.com or 127.0.0.1"
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="cyber-assess-desc" className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-text-muted">
+                Description (optional)
+              </label>
+              <Input
+                id="cyber-assess-desc"
+                value={newDescription}
+                onChange={(e) => setNewDescription(e.target.value)}
+                placeholder="Purpose and constraints of this assessment"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs text-text-secondary">
+              <input
+                type="checkbox"
+                checked={newNetwork}
+                onChange={(e) => setNewNetwork(e.target.checked)}
+                className="rounded border-border"
+              />
+              Allow network access (off by default)
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setCreateOpen(false)} disabled={createSaving}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                variant="primary"
+                disabled={createSaving || !newName.trim() || !newTarget.trim()}
+                isLoading={createSaving}
+              >
+                Create Assessment
+              </Button>
+            </div>
+          </form>
+        </Dialog>
       </div>
     </PageShell>
   );

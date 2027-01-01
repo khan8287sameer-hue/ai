@@ -148,34 +148,17 @@ export function FolderPicker({
                 variant="secondary"
                 size="sm"
                 onClick={() => {
-                  const input = document.createElement("input");
-                  input.type = "file";
-                  input.webkitdirectory = true;
-                  input.onchange = (e) => {
-                    const file = (e.target as HTMLInputElement).files?.[0];
-                    if (!file) return;
-                    if (file.webkitRelativePath) {
-                      const path = file.webkitRelativePath.split("/").slice(0, -1).join("/");
-                      setSelectedPath(path);
-                      setProjectName(path.split(/[\\/]/).pop() || path);
-                      handleValidatePath(path);
-                    } else if (file.webkitRelativePath) {
-                      const path = file.webkitRelativePath.split("/").slice(0, -1).join("/");
-                      setSelectedPath(path);
-                      setProjectName(path.split(/[\\/]/).pop() || path);
-                      handleValidatePath(path);
-                    }
-                  };
-                  input.click();
+                  document.getElementById("folder-picker-path-input")?.focus();
                 }}
                 disabled={picking}
               >
-                <input type="file" webkitdirectory hidden />
                 Manual Path Entry
               </Button>
             </div>
             <div className="mt-2">
               <Input
+                id="folder-picker-path-input"
+                aria-label="Folder path"
                 value={selectedPath}
                 onChange={(e) => {
                   setSelectedPath(e.target.value);
@@ -285,7 +268,7 @@ export function FolderPicker({
         )}
 
         {error && (
-          <div className="rounded-md border border-viz-red/30 bg-viz-red/5 p-3">
+          <div role="alert" className="rounded-md border border-viz-red/30 bg-viz-red/5 p-3">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-viz-red" />
               <p className="text-xs text-viz-red">{error}</p>

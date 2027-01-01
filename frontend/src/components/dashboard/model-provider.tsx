@@ -169,9 +169,13 @@ export function ModelProviderPanel({
       onRetry={onRefresh}
       footer={
         <span>
-          Only the loopback Ollama integration exists in elevyn.log; no cloud providers are
-          configured and no API keys are shown or proxied. Active model is read from the persisted{" "}
+          The active model is read from the persisted{" "}
           <code className="font-mono text-text-secondary">default_model</code> application setting.
+          Additional local or cloud providers and API keys can be managed in{" "}
+          <a href="/providers" className="text-viz-cyan hover:underline">
+            Providers
+          </a>{" "}
+          (keys are stored in the local vault and never displayed here).
         </span>
       }
     >

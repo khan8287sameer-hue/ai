@@ -174,6 +174,7 @@ export default function CodeAuditPage() {
 
   const [localProjects, setLocalProjects] = useState<LocalProject[]>([]);
   const [projectsLoading, setProjectsLoading] = useState(true);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
 
   const [scans, setScans] = useState<AuditScan[]>([]);
   const [scansTotal, setScansTotal] = useState(0);
@@ -250,14 +251,22 @@ export default function CodeAuditPage() {
   // ------------------------------------------------------------------
   const loadLocalProjects = useCallback(async () => {
     setProjectsLoading(true);
+    setProjectsError(null);
     try {
       const projects = await getLocalProjectsForAudit();
       setTimeout(() => {
         setLocalProjects(projects);
         setProjectsLoading(false);
       }, 0);
-    } catch {
-      setTimeout(() => setProjectsLoading(false), 0);
+    } catch (err) {
+      setTimeout(() => {
+        setProjectsError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load registered local projects."
+        );
+        setProjectsLoading(false);
+      }, 0);
     }
   }, []);
 
@@ -523,14 +532,7 @@ export default function CodeAuditPage() {
     return (
       <Card
         key={tool.id}
-        className="border border-border hover:border-border-hover transition-colors cursor-pointer"
-        onClick={() => {
-          if (!network) {
-            handleToggleTool(tool.id);
-          } else if (network && allowNetwork) {
-            handleToggleTool(tool.id);
-          }
-        }}
+        className="border border-border hover:border-border-hover transition-colors"
       >
         <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
           <CardTitle className="text-sm font-semibold text-text-primary flex items-center gap-2">
@@ -567,9 +569,10 @@ export default function CodeAuditPage() {
         </CardContent>
         <CardFooter className="pt-2">
           <Button
-            variant="secondary"
+            variant={selected ? "primary" : "secondary"}
             size="sm"
-            disabled={network && !allowNetwork || selected}
+            aria-pressed={selected}
+            disabled={network && !allowNetwork}
             onClick={() => {
               if (network && !allowNetwork) return;
               handleToggleTool(tool.id);
@@ -630,6 +633,17 @@ export default function CodeAuditPage() {
               <label className="text-xs font-medium text-text-primary">Local project *</label>
               {projectsLoading ? (
                 <LoadingState message="Loading projects…" />
+              ) : projectsError ? (
+                <div role="alert" className="rounded-lg bg-viz-red/5 border border-viz-red/30 p-3">
+                  <p className="text-xs text-viz-red">{projectsError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void loadLocalProjects()}
+                    className="mt-1 text-[10px] text-viz-cyan underline underline-offset-2"
+                  >
+                    Retry loading projects
+                  </button>
+                </div>
               ) : localProjects.length === 0 ? (
                 <div className="rounded-lg bg-surface border border-border p-3">
                   <p className="text-xs text-text-muted">
@@ -784,8 +798,16 @@ export default function CodeAuditPage() {
                     return (
                       <tr
                         key={scan.id}
-                        className="border-b border-border/50 hover:bg-surface-hover/30 cursor-pointer"
+                        tabIndex={0}
+                        aria-label={`View scan details for ${summary.project_name || "project"}`}
+                        className="border-b border-border/50 hover:bg-surface-hover/30 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-green/50"
                         onClick={() => setSelectedScanId(scan.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedScanId(scan.id);
+                          }
+                        }}
                       >
                         <td className="py-3 text-text-primary truncate max-w-xs">
                           {summary.project_name || "Project"}
@@ -803,7 +825,10 @@ export default function CodeAuditPage() {
                             <Button
                               variant="danger"
                               size="sm"
-                              onClick={() => handleCancelScan(scan.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleCancelScan(scan.id);
+                              }}
                               className="text-[10px] px-2 py-1"
                             >
                               <StopCircle className="w-3 h-3 mr-1" /> Cancel
@@ -1100,9 +1125,14 @@ export default function CodeAuditPage() {
                   {filteredFindings.map((finding) => (
                     <div
                       key={finding.id}
-                      className="p-3 hover:bg-surface-hover/30 cursor-pointer border-b border-border/50 last:border-0"
-                      onClick={() => setOpenFindingId(openFindingId === finding.id ? null : finding.id)}
+                      className="p-3 hover:bg-surface-hover/30 border-b border-border/50 last:border-0"
                     >
+                      <button
+                        type="button"
+                        aria-expanded={openFindingId === finding.id}
+                        className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-green/50 rounded-sm"
+                        onClick={() => setOpenFindingId(openFindingId === finding.id ? null : finding.id)}
+                      >
                       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                         <div className="flex flex-col gap-1">
                           <div className="flex items-center gap-2">
@@ -1120,6 +1150,7 @@ export default function CodeAuditPage() {
                           <ChevronRight className="w-3 h-3 text-text-muted" />
                         </div>
                       </div>
+                      </button>
                       {openFindingId === finding.id && (
                         <div className="mt-3 pt-3 border-t border-border/50 space-y-3">
                           <div className="grid gap-2 sm:grid-cols-2 text-xs">

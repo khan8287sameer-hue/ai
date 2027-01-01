@@ -61,7 +61,7 @@ export default function ProjectsPage() {
     openMobileSidebar,
     closeMobileSidebar,
   } = useSidebar();
-  const { projects, loading, error, create, update, remove } = useProjects();
+  const { projects, loading, error, loadProjects, create, update, remove } = useProjects();
 
   // Create / edit dialog state
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -81,6 +81,7 @@ export default function ProjectsPage() {
   const handleProjectCreated = () => {
     setDialogOpen(false);
     setFolderPickerOpen(false);
+    void loadProjects();
   };
 
   // Files dialog state
@@ -396,15 +397,16 @@ export default function ProjectsPage() {
 
         <SectionCard
           title="About projects"
-          description="Projects organize conversations, files, and memories into independent AI workspaces. Project-specific AI sessions and health indicators require backend support not yet implemented."
+          description="Projects organize conversations, files, and memories into independent AI workspaces. Register a local folder to edit its files, inspect Git history, or run code audits."
           accent="green"
         >
           <div className="flex items-start gap-2 rounded-lg border border-neon-green/20 bg-neon-green/5 p-3">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-neon-green" />
             <p className="text-[11px] leading-relaxed text-text-secondary">
-              Project health indicators, Git integration, and project-specific
-              AI sessions are not tracked in this build. These are shown as
-              unavailable rather than fabricated.
+              Project files can be uploaded, read, and deleted here. Project-linked
+              conversations are available through the project API and Chat workspace,
+              and registered local folders can be opened in the Editor, Git, and
+              Code Audit modules.
             </p>
           </div>
         </SectionCard>

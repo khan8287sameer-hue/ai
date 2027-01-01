@@ -5,7 +5,7 @@ Schema versioning is handled via the schema_migrations table.
 """
 
 # Schema version - increment on every schema change
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
 
 CREATE_TABLES = [
     """
@@ -1377,6 +1377,54 @@ CREATE_TABLES = [
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
     """,
+    # -------------------------------------------------------------------------
+    # ELEVYN Academy persistence (schema v24)
+    # -------------------------------------------------------------------------
+    """
+    CREATE TABLE IF NOT EXISTS academy_progress (
+        module_id TEXT NOT NULL,
+        lesson_id TEXT NOT NULL,
+        completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0, 1)),
+        time_spent_seconds INTEGER NOT NULL DEFAULT 0 CHECK (time_spent_seconds >= 0),
+        completed_at TEXT,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (module_id, lesson_id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS academy_bookmarks (
+        module_id TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS academy_recently_viewed (
+        module_id TEXT PRIMARY KEY,
+        viewed_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS academy_tours (
+        tour_id TEXT PRIMARY KEY,
+        status TEXT NOT NULL DEFAULT 'not_started'
+            CHECK (status IN ('not_started', 'in_progress', 'completed', 'skipped')),
+        current_step INTEGER NOT NULL DEFAULT 0 CHECK (current_step >= 0),
+        total_steps INTEGER NOT NULL DEFAULT 0 CHECK (total_steps >= 0),
+        started_at TEXT,
+        completed_at TEXT,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS academy_onboarding (
+        profile_id TEXT PRIMARY KEY,
+        dismissed INTEGER NOT NULL DEFAULT 0 CHECK (dismissed IN (0, 1)),
+        dismissed_at TEXT,
+        dismissed_by TEXT NOT NULL DEFAULT '',
+        last_opened_at TEXT,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
 ]
 
 # Indexes for performance
@@ -1519,6 +1567,12 @@ CREATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_capability_executions_tool_id ON capability_executions(tool_id)",
     "CREATE INDEX IF NOT EXISTS idx_capability_executions_skill_id ON capability_executions(skill_id)",
     "CREATE INDEX IF NOT EXISTS idx_capability_executions_created_at ON capability_executions(created_at DESC)",
+    # ELEVYN Academy indexes (schema v24)
+    "CREATE INDEX IF NOT EXISTS idx_academy_progress_module ON academy_progress(module_id)",
+    "CREATE INDEX IF NOT EXISTS idx_academy_progress_updated_at ON academy_progress(updated_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_academy_bookmarks_created_at ON academy_bookmarks(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_academy_recently_viewed_at ON academy_recently_viewed(viewed_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_academy_tours_updated_at ON academy_tours(updated_at DESC)",
 ]
 
 # FTS5 virtual tables for search
@@ -1703,6 +1757,7 @@ SCHEMA_MIGRATIONS = [
     (21, "vpn_peers"),
     (22, "capability_registry"),
     (23, "capability_registry_metadata"),
+    (24, "academy_state"),
 ]
 
 # Idempotent additive column migrations for databases created before a version.

@@ -60,6 +60,16 @@ export default function DiagnosticsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copyCopied, setCopyCopied] = useState(false);
+  const [expandedChecks, setExpandedChecks] = useState<Set<string>>(() => new Set());
+
+  const toggleCheckData = (id: string) => {
+    setExpandedChecks((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -311,8 +321,8 @@ export default function DiagnosticsPage() {
           </div>
           <div className="space-y-2">
             {diag.checks.map((check) => (
+              <div key={check.id}>
               <div
-                key={check.id}
                 className="p-3 rounded border flex items-start gap-3"
               >
                 <div className="mt-0.5 shrink-0">
@@ -334,14 +344,19 @@ export default function DiagnosticsPage() {
                 {Object.keys(check.data || {}).length > 0 && (
                   <button
                     type="button"
-                    onClick={() => {
-                      // toggle via state could be added; kept simple
-                    }}
+                    onClick={() => toggleCheckData(check.id)}
+                    aria-expanded={expandedChecks.has(check.id)}
                     className="text-[10px] underline underline-offset-4 hover:text-text-primary shrink-0"
                   >
-                    Data
+                    {expandedChecks.has(check.id) ? "Hide" : "Data"}
                   </button>
                 )}
+              </div>
+              {expandedChecks.has(check.id) && Object.keys(check.data || {}).length > 0 && (
+                <pre className="mt-2 w-full overflow-x-auto rounded bg-black-deep p-2 text-[10px] text-text-secondary">
+                  {JSON.stringify(check.data, null, 2)}
+                </pre>
+              )}
               </div>
             ))}
           </div>

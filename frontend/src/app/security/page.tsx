@@ -130,6 +130,7 @@ function statusBadge(status: string): ReactNode {
     retest: "border-viz-orange/30 bg-viz-orange/10 text-viz-orange",
     "false_positive": "border-status-disconnected/30 bg-status-disconnected/10 text-status-disconnected",
     hypothesis: "border-border bg-surface text-text-secondary",
+    default: "border-border bg-surface text-text-secondary",
   };
   return (
     <Badge className={variants[status] || variants.default}>{status}</Badge>
@@ -143,6 +144,7 @@ function decisionBadge(decision: string): ReactNode {
     allow: "border-neon-green/30 bg-neon-green/10 text-neon-green",
     require_approval: "border-viz-orange/30 bg-viz-orange/10 text-viz-orange",
     deny: "border-status-disconnected/30 bg-status-disconnected/10 text-status-disconnected",
+    default: "border-border bg-surface text-text-secondary",
   };
   return (
     <Badge className={variants[decision] || variants.default}>{decision}</Badge>

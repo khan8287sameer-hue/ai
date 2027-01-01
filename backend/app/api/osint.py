@@ -58,10 +58,30 @@ def _parse_json_list(value: Any, default: Optional[list] = None) -> list:
     return default if default is not None else []
 
 
+_JSON_COLUMN_TYPES = {
+    "scope_definition": list,
+    "tags": list,
+    "metadata": dict,
+    "evidence": dict,
+    "related_entities": list,
+    "collectors": list,
+}
+
+
 def _row_to_dict(row) -> dict:
     if row is None:
         return {}
-    return {key: row[key] for key in row.keys()}
+    data = {key: row[key] for key in row.keys()}
+    for field, expected_type in _JSON_COLUMN_TYPES.items():
+        value = data.get(field)
+        if isinstance(value, str):
+            try:
+                parsed = json.loads(value)
+            except (json.JSONDecodeError, TypeError):
+                continue
+            if isinstance(parsed, expected_type):
+                data[field] = parsed
+    return data
 
 
 # ---------------------------------------------------------------------------

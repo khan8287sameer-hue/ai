@@ -95,7 +95,7 @@ export function CommandControls({
       testId="command-controls-panel"
       eyebrow="Operations"
       title="Command Controls"
-      subtitle="Real actions against the local backend. Controls that would require a missing runtime (agent tasks, external Ollama shutdown, background job cancellation) are disabled and explain why."
+      subtitle="Real actions against the local backend. Runtime controls are enabled only when the capability is available and explain why when disabled."
       icon={Command}
       accent="green"
       source="api/system/* + workspace routes"
@@ -187,10 +187,13 @@ export function CommandControls({
               Agent task
             </p>
             <p className="mt-1 text-[10.5px] leading-relaxed text-text-muted">
-              Unavailable — the backend has no orchestration engine, so there is no supported way
-              to launch an agent task.{" "}
+              Launch and monitor orchestrated agent jobs in the{" "}
+              <Link href="/runs" className="text-viz-cyan hover:underline">
+                Runs workspace
+              </Link>
+              , and manage agent profiles in{" "}
               <Link href="/agents" className="text-viz-cyan hover:underline">
-                Manage agent configs
+                Agents
               </Link>
               .
             </p>
@@ -230,9 +233,15 @@ export function CommandControls({
             </Link>
           </div>
           <p className="mt-2.5 text-[10.5px] leading-relaxed text-text-muted">
-            No standalone &ldquo;Security Lab&rdquo; route exists; security and workspace telemetry
-            live in the Intelligence Center. Background operations:{" "}
-            <span className="text-text-secondary">no cancellable jobs are tracked by this backend</span>.
+            Security and workspace telemetry live in the Intelligence Center and{" "}
+            <Link href="/security" className="text-viz-cyan hover:underline">
+              Security Center
+            </Link>
+            . Background operations:{" "}
+            <Link href="/runs" className="text-viz-cyan hover:underline">
+              cancel jobs in Runs
+            </Link>
+            .
           </p>
         </div>
 

@@ -1924,7 +1924,10 @@ def create_assessment(
         row = conn.execute(
             "SELECT * FROM cyber_assessments WHERE id = ?", (assessment_id,)
         ).fetchone()
-        return _row_to_dict(row)
+        result = _row_to_dict(row)
+        _parse_json_field(result, "excluded_targets", [])
+        _parse_json_field(result, "permitted_operations", [])
+        return result
 
 
 def get_assessment(assessment_id: str) -> Optional[dict]:
@@ -2122,7 +2125,9 @@ def create_assessment_scope(
         row = conn.execute(
             "SELECT * FROM cyber_assessment_scopes WHERE id = ?", (scope_id,)
         ).fetchone()
-        return _row_to_dict(row)
+        result = _row_to_dict(row)
+        _parse_json_field(result, "permitted_operations", [])
+        return result
 
 
 def list_assessment_scopes(assessment_id: str) -> List[dict]:
@@ -2191,7 +2196,9 @@ def create_finding(
         row = conn.execute(
             "SELECT * FROM cyber_findings WHERE id = ?", (finding_id,)
         ).fetchone()
-        return _row_to_dict(row)
+        result = _row_to_dict(row)
+        _parse_json_field(result, "evidence", [])
+        return result
 
 
 def get_finding(finding_id: str) -> Optional[dict]:
@@ -2355,7 +2362,13 @@ def register_cyber_tool(
         row = conn.execute(
             "SELECT * FROM cyber_tools WHERE id = ?", (tool_row_id,)
         ).fetchone()
-        return _row_to_dict(row)
+        result = _row_to_dict(row)
+        _parse_json_field(result, "os_compatibility", [])
+        _parse_json_field(result, "required_permissions", [])
+        _parse_json_field(result, "input_schema", {})
+        _parse_json_field(result, "output_schema", {})
+        _parse_json_field(result, "network_requirements", [])
+        return result
 
 
 def get_cyber_tool(tool_row_id: int) -> Optional[dict]:
@@ -2685,6 +2698,20 @@ def create_cyber_skill(
                 version,
             ),
         )
+        skill_row_id = cur.lastrowid
+        row = conn.execute(
+            "SELECT * FROM cyber_skills WHERE id = ?", (skill_row_id,)
+        ).fetchone()
+        result = _row_to_dict(row)
+        _parse_json_field(result, "required_tools", [])
+        _parse_json_field(result, "required_permissions", [])
+        _parse_json_field(result, "input_parameters", [])
+        _parse_json_field(result, "execution_workflow", [])
+        _parse_json_field(result, "expected_outputs", [])
+        _parse_json_field(result, "safety_boundaries", [])
+        _parse_json_field(result, "validation_criteria", [])
+        _parse_json_field(result, "skill_references", [])
+        return result
 
 
 def get_cyber_skill(skill_row_id: int) -> Optional[dict]:
@@ -2889,7 +2916,10 @@ def log_cyber_skill_execution(
         row = conn.execute(
             "SELECT * FROM cyber_skill_executions WHERE id = ?", (exec_id,)
         ).fetchone()
-        return _row_to_dict(row)
+        result = _row_to_dict(row)
+        _parse_json_field(result, "input_data", {})
+        _parse_json_field(result, "output_data", {})
+        return result
 
 
 def complete_cyber_skill_execution(
@@ -2914,7 +2944,12 @@ def complete_cyber_skill_execution(
         row = conn.execute(
             "SELECT * FROM cyber_skill_executions WHERE id = ?", (exec_id,)
         ).fetchone()
-        return _row_to_dict(row) if row else None
+        if not row:
+            return None
+        result = _row_to_dict(row)
+        _parse_json_field(result, "input_data", {})
+        _parse_json_field(result, "output_data", {})
+        return result
 
 
 def list_cyber_skill_executions(
@@ -2991,7 +3026,10 @@ def create_threat_intel(
         row = conn.execute(
             "SELECT * FROM cyber_threat_intel WHERE id = ?", (intel_id,)
         ).fetchone()
-        return _row_to_dict(row)
+        result = _row_to_dict(row)
+        _parse_json_field(result, "tags", [])
+        _parse_json_field(result, "evidence", {})
+        return result
 
 
 def list_threat_intel(
@@ -3073,7 +3111,13 @@ def create_asset(
         row = conn.execute(
             "SELECT * FROM cyber_asset_inventory WHERE id = ?", (asset_id,)
         ).fetchone()
-        return _row_to_dict(row)
+        result = _row_to_dict(row)
+        _parse_json_field(result, "ports", [])
+        _parse_json_field(result, "services", [])
+        _parse_json_field(result, "technologies", [])
+        _parse_json_field(result, "certificate_info", {})
+        _parse_json_field(result, "geolocation", {})
+        return result
 
 
 def list_assets(
@@ -3730,7 +3774,12 @@ def create_local_project(
         row = conn.execute(
             "SELECT * FROM local_projects WHERE id = ?", (project_id,)
         ).fetchone()
-        return _row_to_dict(row)
+        result = _row_to_dict(row)
+        _parse_json_field(result, "detected_tech", [])
+        _parse_json_field(result, "source_directories", [])
+        _parse_json_field(result, "build_commands", [])
+        _parse_json_field(result, "test_commands", [])
+        return result
 
 
 def get_local_project(project_id: int) -> Optional[dict]:
@@ -3738,6 +3787,22 @@ def get_local_project(project_id: int) -> Optional[dict]:
     conn = get_connection()
     row = conn.execute(
         "SELECT * FROM local_projects WHERE id = ?", (project_id,)
+    ).fetchone()
+    if row:
+        result = _row_to_dict(row)
+        _parse_json_field(result, "detected_tech", [])
+        _parse_json_field(result, "source_directories", [])
+        _parse_json_field(result, "build_commands", [])
+        _parse_json_field(result, "test_commands", [])
+        return result
+    return None
+
+
+def get_local_project_by_path(absolute_path: str) -> Optional[dict]:
+    """Get a local project by its registered absolute path."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM local_projects WHERE absolute_path = ?", (absolute_path,)
     ).fetchone()
     if row:
         result = _row_to_dict(row)
@@ -3891,3 +3956,355 @@ def verify_local_project(project_id: int) -> dict:
         "path": str(path),
         "status": status,
     }
+
+
+# ---------------------------------------------------------------------------
+# ELEVYN Academy state (schema v24)
+# ---------------------------------------------------------------------------
+
+ACADEMY_PROFILE_ID = "local"
+
+
+def _academy_progress_row(row: sqlite3.Row) -> dict:
+    result = _row_to_dict(row) or {}
+    result["completed"] = bool(result.get("completed"))
+    return result
+
+
+def list_academy_progress(module_id: Optional[str] = None) -> List[dict]:
+    """List persisted lesson progress rows (optionally for one module)."""
+    conn = get_connection()
+    if module_id is None:
+        rows = conn.execute(
+            "SELECT * FROM academy_progress ORDER BY module_id, lesson_id"
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM academy_progress WHERE module_id = ? ORDER BY lesson_id",
+            (module_id,),
+        ).fetchall()
+    return [_academy_progress_row(row) for row in rows]
+
+
+def get_academy_lesson_progress(module_id: str, lesson_id: str) -> Optional[dict]:
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM academy_progress WHERE module_id = ? AND lesson_id = ?",
+        (module_id, lesson_id),
+    ).fetchone()
+    return _academy_progress_row(row) if row else None
+
+
+def upsert_academy_progress(
+    module_id: str,
+    lesson_id: str,
+    completed: bool,
+    time_spent_seconds: int = 0,
+) -> dict:
+    """Create or update one lesson's completion state."""
+    now = _utc_now()
+    elapsed = max(0, int(time_spent_seconds or 0))
+    with transaction() as conn:
+        conn.execute(
+            """
+            INSERT INTO academy_progress
+                (module_id, lesson_id, completed, time_spent_seconds,
+                 completed_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(module_id, lesson_id) DO UPDATE SET
+                completed = excluded.completed,
+                time_spent_seconds = MAX(
+                    academy_progress.time_spent_seconds,
+                    excluded.time_spent_seconds
+                ),
+                completed_at = CASE
+                    WHEN excluded.completed = 1
+                        THEN COALESCE(academy_progress.completed_at, excluded.completed_at)
+                    ELSE NULL
+                END,
+                updated_at = excluded.updated_at
+            """,
+            (
+                module_id,
+                lesson_id,
+                1 if completed else 0,
+                elapsed,
+                now if completed else None,
+                now,
+            ),
+        )
+    result = get_academy_lesson_progress(module_id, lesson_id)
+    assert result is not None
+    return result
+
+
+def delete_academy_progress(module_id: str, lesson_id: str) -> bool:
+    conn = get_connection()
+    existing = conn.execute(
+        "SELECT 1 FROM academy_progress WHERE module_id = ? AND lesson_id = ?",
+        (module_id, lesson_id),
+    ).fetchone()
+    if not existing:
+        return False
+    with transaction() as conn:
+        conn.execute(
+            "DELETE FROM academy_progress WHERE module_id = ? AND lesson_id = ?",
+            (module_id, lesson_id),
+        )
+    return True
+
+
+def list_academy_bookmarks() -> List[dict]:
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT module_id, created_at FROM academy_bookmarks "
+        "ORDER BY created_at DESC, module_id ASC"
+    ).fetchall()
+    return [_row_to_dict(row) for row in rows if row is not None]
+
+
+def add_academy_bookmark(module_id: str) -> dict:
+    now = _utc_now()
+    with transaction() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO academy_bookmarks (module_id, created_at) "
+            "VALUES (?, ?)",
+            (module_id, now),
+        )
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT module_id, created_at FROM academy_bookmarks WHERE module_id = ?",
+        (module_id,),
+    ).fetchone()
+    result = _row_to_dict(row)
+    assert result is not None
+    return result
+
+
+def remove_academy_bookmark(module_id: str) -> bool:
+    conn = get_connection()
+    existing = conn.execute(
+        "SELECT 1 FROM academy_bookmarks WHERE module_id = ?", (module_id,)
+    ).fetchone()
+    if not existing:
+        return False
+    with transaction() as conn:
+        conn.execute(
+            "DELETE FROM academy_bookmarks WHERE module_id = ?", (module_id,)
+        )
+    return True
+
+
+def list_academy_recently_viewed(limit: int = 5) -> List[dict]:
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT module_id, viewed_at FROM academy_recently_viewed "
+        "ORDER BY viewed_at DESC, module_id ASC LIMIT ?",
+        (max(1, int(limit)),),
+    ).fetchall()
+    return [_row_to_dict(row) for row in rows if row is not None]
+
+
+def record_academy_recently_viewed(module_id: str, limit: int = 5) -> List[dict]:
+    """Move a module to the front of the recently-viewed list and trim it."""
+    now = _utc_now()
+    with transaction() as conn:
+        conn.execute(
+            """
+            INSERT INTO academy_recently_viewed (module_id, viewed_at)
+            VALUES (?, ?)
+            ON CONFLICT(module_id) DO UPDATE SET viewed_at = excluded.viewed_at
+            """,
+            (module_id, now),
+        )
+        conn.execute(
+            """
+            DELETE FROM academy_recently_viewed
+            WHERE module_id NOT IN (
+                SELECT module_id FROM academy_recently_viewed
+                ORDER BY viewed_at DESC, module_id ASC
+                LIMIT ?
+            )
+            """,
+            (max(1, int(limit)),),
+        )
+    return list_academy_recently_viewed(limit)
+
+
+def _academy_onboarding_row(row: Optional[sqlite3.Row]) -> dict:
+    if row is None:
+        return {
+            "profile_id": ACADEMY_PROFILE_ID,
+            "dismissed": False,
+            "dismissed_at": None,
+            "dismissed_by": "",
+            "last_opened_at": None,
+            "updated_at": None,
+        }
+    result = _row_to_dict(row) or {}
+    result["dismissed"] = bool(result.get("dismissed"))
+    return result
+
+
+def get_academy_onboarding(profile_id: str = ACADEMY_PROFILE_ID) -> dict:
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM academy_onboarding WHERE profile_id = ?", (profile_id,)
+    ).fetchone()
+    return _academy_onboarding_row(row)
+
+
+def dismiss_academy_onboarding(
+    reason: str = "maybe_later", profile_id: str = ACADEMY_PROFILE_ID
+) -> dict:
+    now = _utc_now()
+    with transaction() as conn:
+        conn.execute(
+            """
+            INSERT INTO academy_onboarding
+                (profile_id, dismissed, dismissed_at, dismissed_by,
+                 last_opened_at, updated_at)
+            VALUES (?, 1, ?, ?, ?, ?)
+            ON CONFLICT(profile_id) DO UPDATE SET
+                dismissed = 1,
+                dismissed_at = excluded.dismissed_at,
+                dismissed_by = excluded.dismissed_by,
+                last_opened_at = COALESCE(
+                    academy_onboarding.last_opened_at, excluded.last_opened_at
+                ),
+                updated_at = excluded.updated_at
+            """,
+            (profile_id, now, reason[:64], now, now),
+        )
+    return get_academy_onboarding(profile_id)
+
+
+def mark_academy_onboarding_opened(
+    profile_id: str = ACADEMY_PROFILE_ID,
+) -> dict:
+    now = _utc_now()
+    with transaction() as conn:
+        conn.execute(
+            """
+            INSERT INTO academy_onboarding
+                (profile_id, dismissed, dismissed_at, dismissed_by,
+                 last_opened_at, updated_at)
+            VALUES (?, 0, NULL, '', ?, ?)
+            ON CONFLICT(profile_id) DO UPDATE SET
+                last_opened_at = excluded.last_opened_at,
+                updated_at = excluded.updated_at
+            """,
+            (profile_id, now, now),
+        )
+    return get_academy_onboarding(profile_id)
+
+
+def reset_academy_onboarding(
+    profile_id: str = ACADEMY_PROFILE_ID,
+) -> dict:
+    now = _utc_now()
+    with transaction() as conn:
+        conn.execute(
+            """
+            INSERT INTO academy_onboarding
+                (profile_id, dismissed, dismissed_at, dismissed_by,
+                 last_opened_at, updated_at)
+            VALUES (?, 0, NULL, '', NULL, ?)
+            ON CONFLICT(profile_id) DO UPDATE SET
+                dismissed = 0,
+                dismissed_at = NULL,
+                dismissed_by = '',
+                updated_at = excluded.updated_at
+            """,
+            (profile_id, now),
+        )
+    return get_academy_onboarding(profile_id)
+
+
+def _academy_tour_row(row: sqlite3.Row) -> dict:
+    return _row_to_dict(row) or {}
+
+
+def list_academy_tours() -> List[dict]:
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM academy_tours ORDER BY tour_id ASC"
+    ).fetchall()
+    return [_academy_tour_row(row) for row in rows]
+
+
+def get_academy_tour(tour_id: str) -> Optional[dict]:
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM academy_tours WHERE tour_id = ?", (tour_id,)
+    ).fetchone()
+    return _academy_tour_row(row) if row else None
+
+
+def reset_academy_tour(tour_id: str, total_steps: int = 0) -> dict:
+    """Start (or restart) a guided tour at step 0."""
+    now = _utc_now()
+    with transaction() as conn:
+        conn.execute(
+            """
+            INSERT INTO academy_tours
+                (tour_id, status, current_step, total_steps,
+                 started_at, completed_at, updated_at)
+            VALUES (?, 'in_progress', 0, ?, ?, NULL, ?)
+            ON CONFLICT(tour_id) DO UPDATE SET
+                status = 'in_progress',
+                current_step = 0,
+                total_steps = excluded.total_steps,
+                started_at = excluded.started_at,
+                completed_at = NULL,
+                updated_at = excluded.updated_at
+            """,
+            (tour_id, max(0, int(total_steps or 0)), now, now),
+        )
+    result = get_academy_tour(tour_id)
+    assert result is not None
+    return result
+
+
+def save_academy_tour(
+    tour_id: str,
+    status: str,
+    current_step: int,
+    total_steps: Optional[int] = None,
+) -> dict:
+    """Persist tour status/step while preserving the original start time."""
+    now = _utc_now()
+    existing = get_academy_tour(tour_id)
+    steps = int(total_steps) if total_steps is not None else int(
+        existing["total_steps"] if existing else 0
+    )
+    started_at = existing["started_at"] if existing and existing.get("started_at") else now
+    completed_at = now if status in ("completed", "skipped") else None
+    with transaction() as conn:
+        conn.execute(
+            """
+            INSERT INTO academy_tours
+                (tour_id, status, current_step, total_steps,
+                 started_at, completed_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(tour_id) DO UPDATE SET
+                status = excluded.status,
+                current_step = excluded.current_step,
+                total_steps = excluded.total_steps,
+                started_at = COALESCE(academy_tours.started_at, excluded.started_at),
+                completed_at = excluded.completed_at,
+                updated_at = excluded.updated_at
+            """,
+            (
+                tour_id,
+                status,
+                max(0, int(current_step)),
+                max(0, steps),
+                started_at,
+                completed_at,
+                now,
+            ),
+        )
+    result = get_academy_tour(tour_id)
+    assert result is not None
+    return result

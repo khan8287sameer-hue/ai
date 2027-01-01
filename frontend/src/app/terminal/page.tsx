@@ -15,6 +15,7 @@ import {
 import { PageWrapper, ContentArea } from "@/components/layout/page-wrapper";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
+import { useSidebar } from "@/hooks/use-sidebar";
 import { AIAssistantPanel } from "@/components/terminal/AIAssistantPanel";
 import { cn } from "@/lib/utils";
 import { Plus, Maximize2, RefreshCw, ShieldAlert, Terminal as TerminalIcon, X } from "lucide-react";
@@ -23,13 +24,24 @@ const TerminalSession = dynamic(() => import("@/components/terminal/TerminalSess
   ssr: false,
   loading: () => (
     <div className="h-full w-full flex items-center justify-center text-text-muted text-[11px]">
-      Loading terminalâ€¦
+      Loading terminal…
     </div>
   ),
 });
 
+const BACKEND_LABEL = (
+  process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:8000"
+).replace(/^https?:\/\//, "");
+
 export default function TerminalPage() {
   const router = useRouter();
+  const {
+    isCollapsed,
+    isMobileOpen,
+    toggleSidebar,
+    openMobileSidebar,
+    closeMobileSidebar,
+  } = useSidebar();
   // Initial session comes from ?session=... read client-side after mount.
   // (Reading searchParams prop synchronously breaks Next 16 prerendering.)
 
@@ -166,21 +178,21 @@ export default function TerminalPage() {
   return (
     <div className="flex h-screen overflow-hidden bg-[#04070c]">
       <Sidebar
-        isCollapsed={false}
-        toggleSidebar={() => {}}
-        isMobileOpen={false}
-        onMobileClose={() => {}}
+        isCollapsed={isCollapsed}
+        toggleSidebar={toggleSidebar}
+        isMobileOpen={isMobileOpen}
+        onMobileClose={closeMobileSidebar}
       />
       <div
         className={cn(
           "relative flex min-w-0 flex-1 flex-col overflow-y-auto",
-          "md:ml-64"
+          isCollapsed ? "md:ml-16" : "md:ml-64"
         )}
       >
         <Header
           sectionTitle="Terminal"
-          sectionSubtitle="Integrated local PTY terminal Â· PowerShell / CMD"
-          onMenuToggle={() => {}}
+          sectionSubtitle="Integrated local PTY terminal · PowerShell / CMD"
+          onMenuToggle={openMobileSidebar}
         />
         <PageWrapper className="min-h-0 flex-1">
           <ContentArea className="space-y-3">
@@ -192,7 +204,7 @@ export default function TerminalPage() {
                   <div>
                     <h1 className="text-sm font-semibold tracking-tight text-text-primary">Integrated Terminal</h1>
                     <p className="text-[10px] text-text-muted">
-                      Real local PTY sessions Â· browser never executes shell
+                      Real local PTY sessions · browser never executes shell
                     </p>
                   </div>
                 </div>
@@ -246,7 +258,7 @@ export default function TerminalPage() {
               )}
 
               {error && (
-                <div className="rounded-md border border-viz-red/30 bg-viz-red/[0.06] px-3 py-2">
+                <div role="alert" className="rounded-md border border-viz-red/30 bg-viz-red/[0.06] px-3 py-2">
                   <p className="text-[10px] text-viz-red">{error}</p>
                 </div>
               )}
@@ -258,13 +270,21 @@ export default function TerminalPage() {
                 const isActive = s.id === activeId;
                 const statusDot = s.status === "running" ? "bg-neon-green" : "bg-text-muted";
                 return (
-                  <button
+                  <div
                     key={s.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => handleSelectSession(s.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        handleSelectSession(s.id);
+                      }
+                    }}
                     aria-pressed={isActive}
                     data-testid={`terminal-tab-${s.id}`}
                     className={cn(
-                      "flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs transition-colors",
+                      "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-viz-cyan/50",
                       isActive
                         ? "border-neon-green bg-neon-green/10 font-medium text-neon-green"
                         : "border-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary"
@@ -273,7 +293,7 @@ export default function TerminalPage() {
                     <span
                       className={cn("h-1.5 w-1.5 rounded-full shrink-0", statusDot)}
                     />
-                    <span className="truncate max-w-[140px] font-mono">{s.id.slice(0, 12)}â€¦</span>
+                    <span className="truncate max-w-[140px] font-mono">{s.id.slice(0, 12)}…</span>
                     <span className={cn("text-[9px]", s.status === "running" ? "text-neon-green" : "text-text-muted")}>
                       {s.status}
                     </span>
@@ -288,7 +308,7 @@ export default function TerminalPage() {
                     >
                       <X className="h-2.5 w-2.5" aria-hidden />
                     </button>
-                  </button>
+                  </div>
                 );
               })}
               {sessions.length === 0 && (
@@ -315,7 +335,7 @@ export default function TerminalPage() {
             >
               {loading && !activeSession ? (
                 <div className="flex h-full flex-col items-center justify-center text-text-muted text-[11px]">
-                  {info?.supported ? "Loading terminalâ€¦" : "PTY unavailable on this host."}
+                  {info?.supported ? "Loading terminal…" : "PTY unavailable on this host."}
                 </div>
               ) : !info?.supported ? (
                 <div className="flex h-full flex-col items-center justify-center p-6 text-center">
@@ -344,12 +364,12 @@ export default function TerminalPage() {
         {fullscreen ? null : (
           <div className="fixed bottom-0 left-0 right-0 h-12 border-t border-white/[0.06] bg-black-deep/90 backdrop-blur flex items-center justify-between px-4 z-40">
             <div className="flex items-center gap-3 text-[10px] font-mono text-text-secondary">
-              <span>Backend: 127.0.0.1:8000</span>
-              <span className="text-viz-green">Â· PTY ready</span>
+              <span>Backend: {BACKEND_LABEL}</span>
+              <span className="text-viz-green">· PTY ready</span>
               {activeSession && (
                 <>
-                  <span>Â· {activeSession.shell}</span>
-                  <span>Â· {activeSession.cwd}</span>
+                  <span>· {activeSession.shell}</span>
+                  <span>· {activeSession.cwd}</span>
                 </>
               )}
             </div>

@@ -549,9 +549,13 @@ export function NeuralMatrix({
         },
       ];
       if (hoveredNode.category === "core") {
+        const orchestrationAvailable =
+          hoveredNode.metadata?.orchestration_engine === true;
         lines.push({
-          text: "orchestration engine: not implemented",
-          color: "#ffb020",
+          text: orchestrationAvailable
+            ? "orchestration engine: available"
+            : "orchestration engine: not reported",
+          color: orchestrationAvailable ? "#34d399" : "#ffb020",
         });
       }
       drawCanvasTooltip(ctx, hoverPos.x, hoverPos.y, lines, {
@@ -1008,14 +1012,17 @@ export function NeuralMatrix({
                 >
                   <p className="flex items-center gap-1.5 text-[11px] font-semibold text-viz-orange">
                     <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                    No autonomous orchestration engine
+                    {orchestration.engine_implemented
+                      ? "Orchestration engine active (jobs + task delegation)"
+                      : "No orchestration engine reported"}
                   </p>
                   <dl className="mt-1.5">
                     <DetailRow label="Task delegation">
                       {orchestration.task_delegation.replace(/_/g, " ")}
                     </DetailRow>
                     <DetailRow label="Agent-to-agent msgs">
-                      {orchestration.agent_to_agent_messages} · not implemented
+                      {orchestration.agent_to_agent_messages}
+                      {orchestration.engine_implemented ? " · direct messaging not implemented" : " · not implemented"}
                     </DetailRow>
                     <DetailRow label="Events in window">
                       {orchestration.recorded_events_in_window}
@@ -1103,9 +1110,9 @@ export function NeuralMatrix({
               </div>
 
               <IntegrityNote tone="info">
-                Memory hub: static top-5 prompt injection (no semantic RAG).
-                Knowledge hub: SQLite FTS5 search only. Skills: configuration
-                records only. Agents: configs with no autonomous loop.
+                Memory hub: static top-5 prompt injection (not semantic RAG).
+                Knowledge hub: SQLite FTS5 + hybrid RAG. Skills: registry
+                records. Agents: used by orchestration jobs (see Runs).
               </IntegrityNote>
             </aside>
           </div>

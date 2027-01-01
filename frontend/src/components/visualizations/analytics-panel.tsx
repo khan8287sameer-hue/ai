@@ -1112,7 +1112,7 @@ export function AnalyticsPanel({
         name: "Agents enabled",
         value: agentRate,
         color: "#a78bfa",
-        detail: `${a.active_flag} flagged active · no orchestration engine`,
+        detail: `${a.active_flag} flagged active · orchestration engine available`,
         fraction: `${a.enabled} of ${a.total} configured`,
       },
       {

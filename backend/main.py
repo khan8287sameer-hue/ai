@@ -25,6 +25,7 @@ from app.api.conversations import router as conversations_router
 from app.api.files import router as files_router
 from app.api.git import router as git_router
 from app.api.health import router as health_router
+from app.api.academy import router as academy_router
 from app.api.knowledge import router as knowledge_router
 from app.api.memory import router as memory_router
 from app.api.model_management import router as model_management_router
@@ -237,6 +238,9 @@ app.include_router(search_router, prefix="/api")
 
 # Skills management
 app.include_router(skills_router, prefix="/api")
+
+# Academy
+app.include_router(academy_router, prefix="/api/academy")
 
 # Knowledge base
 app.include_router(knowledge_router, prefix="/api")

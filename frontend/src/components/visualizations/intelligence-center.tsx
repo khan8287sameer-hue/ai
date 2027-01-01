@@ -290,7 +290,7 @@ export function IntelligenceCenter() {
         ? "Syncing local endpoints…"
         : previewMode
           ? "Connected · live backend + preview overlays"
-          : "Connected · 127.0.0.1:8000";
+          : `Connected · ${(process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:8000").replace(/^https?:\/\//, "")}`;
 
   const sourceLabel = overview
     ? previewMode

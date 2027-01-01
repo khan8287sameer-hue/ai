@@ -17,6 +17,7 @@ import { ModelProviderPanel } from "@/components/dashboard/model-provider";
 import { MetricsDeck } from "@/components/dashboard/metrics-deck";
 import { CommandControls, type ControlActionResult } from "@/components/dashboard/command-controls";
 import { CommandPalette } from "@/components/dashboard/command-palette";
+import { DashboardAcademyHooks } from "@/components/academy/dashboard-academy-hooks";
 import { DetailDrawer, type DrawerTarget } from "@/components/dashboard/detail-drawer";
 import {
   ApprovalsDrawer,
@@ -349,7 +350,9 @@ export default function HomePage() {
   }, []);
 
   // ---- Derived view data --------------------------------------------------
-  const savedOverviewError = telemetryError || overviewError ? overviewError : null;
+  const savedOverviewError = telemetryError || overviewError
+    ? telemetryError || overviewError
+    : null;
   const runtimeModels = useMemo(() => overview?.runtime.models ?? [], [overview]);
   const activeModel = overview?.runtime.current_model ?? telemetry?.ollama.active_model ?? "";
   const allModels = useMemo(() => runtimeModels.map((m) => m.name), [runtimeModels]);
@@ -492,6 +495,8 @@ export default function HomePage() {
         />
         <PageWrapper className="min-h-0 flex-1">
           <ContentArea className="space-y-5">
+            <DashboardAcademyHooks />
+
             <CommandHero
               telemetry={telemetry}
               pulse={pulse}
@@ -630,7 +635,8 @@ export default function HomePage() {
 
             <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.05] pb-2 pt-3 font-mono text-[10px] text-text-muted">
               <span>
-                elevyn.log Command Centre · real local data only · loopback backend 127.0.0.1:8000
+                elevyn.log Command Centre · real local data only · loopback backend{" "}
+                {(process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:8000").replace(/^https?:\/\//, "")}
               </span>
               <span>
                 Ctrl+K palette · Esc closes overlays · pause halts polling &amp; motion

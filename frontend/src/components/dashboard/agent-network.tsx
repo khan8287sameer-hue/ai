@@ -456,7 +456,7 @@ export function AgentNetworkPanel({
           testId="agent-network-empty"
           icon={Bot}
           title="No agents configured"
-          description="The control network plots real registered agents only. Create an agent configuration in the Agents workspace; orchestration, task assignment and pause/resume are not implemented yet, so agents are configuration records until a runtime exists."
+          description="The control network plots real registered agents only. Create an agent configuration in the Agents workspace, then launch and cancel orchestrated agent jobs in the Runs workspace."
           action={
             <Link
               href="/agents"

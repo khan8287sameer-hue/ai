@@ -190,6 +190,7 @@ export default function IntegrationsPage() {
     markdown: string;
     compiled_steps: Array<{ number: number; title: string; description: string; optional: boolean }>;
   } | null>(null);
+  const [renderError, setRenderError] = useState<string | null>(null);
 
   /* ---------------------------- Loaders ------------------------------ */
 
@@ -494,22 +495,27 @@ export default function IntegrationsPage() {
   };
 
   const handleRender = (playbook: Playbook) => {
-    setRenderForm({});
+    const initial: Record<string, string> = {};
     (playbook.inputs || []).forEach((inp) => {
-      renderForm[inp.key] = inp.default ?? "";
+      initial[inp.key] = inp.default ?? "";
     });
+    setRenderForm(initial);
     setRenderResult(null);
+    setRenderError(null);
     setOpenRender(playbook);
   };
 
   const handleRenderSubmit = async () => {
     setRendering(true);
     setPlaybooksError(null);
+    setRenderError(null);
     try {
       const result = await renderPlaybook(openRender!.id, { inputs: renderForm });
       setRenderResult(result);
     } catch (err) {
-      setPlaybooksError(err instanceof Error ? err.message : "Render failed");
+      const message = err instanceof Error ? err.message : "Render failed";
+      setPlaybooksError(message);
+      setRenderError(message);
     } finally {
       setRendering(false);
     }
@@ -646,6 +652,8 @@ export default function IntegrationsPage() {
             setRenderForm={setRenderForm}
             renderResult={renderResult}
             setRenderResult={setRenderResult}
+            renderError={renderError}
+            setRenderError={setRenderError}
             rendering={rendering}
             onRenderSubmit={handleRenderSubmit}
           />
@@ -932,15 +940,16 @@ function McpsSection({
                       >
                         <Trash2 className="h-3 w-3 mr-1" /> Delete
                       </Button>
-                      {server.enabled && (
-                        <button
-                          type="button"
-                          onClick={() => onToggleEnabled(server)}
-                          className="text-[10px] underline underline-offset-4 hover:text-text-primary ml-2"
-                        >
-                          {server.enabled ? "Disable" : "Enable"}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => onToggleEnabled(server)}
+                        disabled={savingServer}
+                        aria-label={`${server.enabled ? "Disable" : "Enable"} ${server.name}`}
+                        data-testid={`toggle-mcp-${server.id}`}
+                        className="text-[10px] underline underline-offset-4 hover:text-text-primary ml-2 disabled:opacity-50"
+                      >
+                        {server.enabled ? "Disable" : "Enable"}
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -1285,6 +1294,8 @@ interface PlaybooksSectionProps {
     markdown: string;
     compiled_steps: Array<{ number: number; title: string; description: string; optional: boolean }>;
   } | null>>;
+  renderError: string | null;
+  setRenderError: React.Dispatch<React.SetStateAction<string | null>>;
   rendering: boolean;
   onRenderSubmit: () => void;
 }
@@ -1311,6 +1322,8 @@ function PlaybooksSection({
   setRenderForm,
   renderResult,
   setRenderResult,
+  renderError,
+  setRenderError,
   rendering,
   onRenderSubmit,
 }: PlaybooksSectionProps) {
@@ -1466,10 +1479,11 @@ function PlaybooksSection({
                 <div className="space-y-2">
                   {(openRender.inputs || []).map((inp) => (
                     <div key={inp.key} className="flex items-center gap-2">
-                      <label className="text-[10px] font-medium text-text-secondary w-24">
+                      <label htmlFor={`playbook-input-${inp.key}`} className="text-[10px] font-medium text-text-secondary w-24">
                         {inp.label} {inp.required ? <span className="text-status-disconnected">*</span> : null}
                       </label>
                       <Input
+                        id={`playbook-input-${inp.key}`}
                         value={renderForm[inp.key] ?? inp.default ?? ""}
                         onChange={(e) => setRenderForm((prev) => ({ ...prev, [inp.key]: e.target.value }))}
                         placeholder={inp.default ?? ""}
@@ -1481,6 +1495,11 @@ function PlaybooksSection({
                   ))}
                 </div>
               </div>
+              {renderError && (
+                <p role="alert" className="rounded-md border border-status-disconnected/30 bg-status-disconnected/5 p-2 text-xs text-status-disconnected">
+                  {renderError}
+                </p>
+              )}
               <Button variant="primary" size="sm" onClick={onRenderSubmit} disabled={rendering || openRender === null} isLoading={rendering}>
                 Render Runbook
               </Button>
@@ -1496,8 +1515,12 @@ function PlaybooksSection({
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard.writeText(renderResult.markdown);
+                        setRenderError(null);
+                        navigator.clipboard.writeText(renderResult.markdown).catch(() => {
+                          setRenderError("Copy failed — select the markdown text and copy it manually.");
+                        });
                       }}
+                      aria-label="Copy rendered runbook markdown"
                       className="absolute top-2 right-2 text-[10px] hover:text-text-primary"
                       title="Copy to clipboard"
                     >

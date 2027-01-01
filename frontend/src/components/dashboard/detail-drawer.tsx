@@ -226,7 +226,7 @@ function AgentDrawerBody({ agent }: { agent: Agent }) {
           <Row label="Role / permission profile">{agent.permission_profile || "not set"}</Row>
           <Row label="Model">{agent.model || "not set"}</Row>
           <Row label="Allowed tools">{agent.allowed_tools.length > 0 ? agent.allowed_tools.join(", ") : "none"}</Row>
-          <Row label="Execution state">configured only — no orchestration engine</Row>
+          <Row label="Execution state">used by orchestration jobs (see Runs)</Row>
           <Row label="Created">{formatDateTime(agent.created_at)}</Row>
           <Row label="Updated">{formatDateTime(agent.updated_at)}</Row>
         </dl>

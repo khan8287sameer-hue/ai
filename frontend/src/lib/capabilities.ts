@@ -90,6 +90,7 @@ export interface CapabilityExecution {
 
 export interface CapabilityAgentMapping {
   role: string;
+  name: string;
   agent_db_id: number | null;
   tools: string[];
   skills: string[];
@@ -318,6 +319,7 @@ function normalizeAgent(raw: CapabilityAgentMapping): CapabilityAgentMapping {
   const agent = raw as unknown as Record<string, unknown>;
   return {
     role: asString(agent.role),
+    name: asString(agent.name) || asString(agent.role),
     agent_db_id: asNullableNumber(agent.agent_db_id),
     tools: asStringArray(agent.tools),
     skills: asStringArray(agent.skills),

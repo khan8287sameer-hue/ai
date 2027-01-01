@@ -393,8 +393,8 @@ export function MetricsDeck({
             >
               {!agents || agents.total === 0 ? (
                 <EmptyNote testId="metric-agent-empty">
-                  No agents configured. Orchestration is not implemented, so there is no runtime
-                  workload to chart.
+                  No agents configured. Create an agent in the Agents workspace to use it in
+                  orchestrated jobs and view workload here.
                 </EmptyNote>
               ) : (
                 <>
@@ -414,8 +414,8 @@ export function MetricsDeck({
                   </div>
                   <p className="mt-2 text-[10px] leading-relaxed text-text-muted">
                     {agents.orchestration_engine
-                      ? "Orchestration engine reported as available."
-                      : "No orchestration engine — agents are configuration records, not executing workers."}
+                      ? "Orchestration engine available — launch and monitor jobs in Runs."
+                      : "Orchestration engine not reported by the backend."}
                   </p>
                 </>
               )}

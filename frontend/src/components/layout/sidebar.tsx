@@ -231,6 +231,13 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     href: "/settings",
     group: "System",
   },
+  {
+    id: "academy",
+    label: "Academy",
+    icon: "GraduationCap",
+    href: "/academy",
+    group: "System",
+  },
 ];
 
 const NAVIGATION_GROUPS: Array<{ label: string; items: NavigationItem[] }> =

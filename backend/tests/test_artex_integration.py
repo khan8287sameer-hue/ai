@@ -168,11 +168,41 @@ def test_api_sync_plan_endpoint(client):
     assert resp.json() == {"create": ["b"], "skip": ["a"]}
 
 
+def test_proxy_root_redirects_to_login(client):
+    resp = client.get("/artex-app", follow_redirects=False)
+    assert resp.status_code == 307
+    assert resp.headers["location"] == "/artex-app/login"
+
+
 def test_proxy_returns_honest_502_when_artex_down(client, monkeypatch):
     monkeypatch.setenv("ARTEX_BASE_URL", "http://127.0.0.1:9")
-    resp = client.get("/artex-app", follow_redirects=False)
+    resp = client.get("/artex-app/login", follow_redirects=False)
     assert resp.status_code == 502
     assert resp.json()["type"] == "artex_unavailable"
+
+
+def test_proxy_strips_framing_and_corp_headers():
+    from app.integrations.artex.proxy import _filtered_response_headers
+
+    upstream = httpx.Response(
+        200,
+        headers={
+            "content-type": "text/html",
+            "x-frame-options": "SAMEORIGIN",
+            "content-security-policy": "frame-ancestors 'self'",
+            "cross-origin-resource-policy": "same-origin",
+            "cross-origin-opener-policy": "same-origin",
+            "cross-origin-embedder-policy": "require-corp",
+            "cache-control": "no-cache",
+        },
+    )
+    filtered = {k.lower() for k in _filtered_response_headers(upstream)}
+    assert "x-frame-options" not in filtered
+    assert "content-security-policy" not in filtered
+    assert "cross-origin-resource-policy" not in filtered
+    assert "cross-origin-opener-policy" not in filtered
+    assert "cross-origin-embedder-policy" not in filtered
+    assert "cache-control" in filtered
 
 
 def test_proxy_does_not_swallow_elevyn_api(client):

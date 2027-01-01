@@ -22,7 +22,9 @@ export function SystemOverview({ runtimeStatus }: SystemOverviewProps) {
       icon: ActivityIcon,
       status: isConnected ? "connected" : "disconnected",
       subtext: isConnected
-        ? "Local AI runtime reachable at 127.0.0.1:11434"
+        ? runtimeStatus?.ollama_url
+          ? `Local AI runtime reachable at ${runtimeStatus.ollama_url}`
+          : "Local AI runtime reachable"
         : "Local AI runtime not connected",
     },
     {
@@ -39,14 +41,14 @@ export function SystemOverview({ runtimeStatus }: SystemOverviewProps) {
       value: "N/A",
       icon: MemoryStick,
       status: "unavailable",
-      subtext: "System metrics not yet available",
+      subtext: "Host CPU usage is not exposed by the local backend",
     },
     {
       label: "RAM Usage",
       value: "N/A",
       icon: Bot,
       status: "unavailable",
-      subtext: "Memory tracking pending",
+      subtext: "Host RAM usage is not exposed by the local backend",
     },
   ];
 
