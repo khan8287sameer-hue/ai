@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -90,9 +91,10 @@ def _create_session(client: TestClient, shell: str = "powershell", cwd: Optional
 def _wait_ready(client: TestClient, session_id: str, shell: str, timeout: float = 10.0) -> str:
     def ready():
         data = client.get(f"/api/terminal/sessions/{session_id}/output").json()["data"]
-        if shell == "powershell" and "PS " in data and "> " in data:
+        clean = terminal_sessions.strip_terminal_codes(data).strip()
+        if shell == "powershell" and "PS " in clean and clean.endswith(">"):
             return data
-        if shell == "cmd" and ">" in data:
+        if shell == "cmd" and ">" in clean:
             return data
         return None
 
@@ -106,12 +108,19 @@ def _output_wait(client: TestClient, session_id: str, marker, timeout: float = 1
 
     def has_markers():
         data = client.get(f"/api/terminal/sessions/{session_id}/output").json()["data"]
-        return data if all(m in data for m in markers) else None
+        # WinPTY hard-wraps long prompts/paths at the terminal width, which can
+        # split a marker across lines in the raw stream.
+        compact = re.sub(r"\s+", "", terminal_sessions.strip_terminal_codes(data))
+        if all(re.sub(r"\s+", "", m) in compact for m in markers):
+            return data
+        return None
 
     data = wait_until(has_markers, timeout=timeout)
-    assert data and all(m in data for m in markers), (
-        f"Markers {markers} did not appear in terminal output"
-    )
+    if not data:
+        raw = client.get(f"/api/terminal/sessions/{session_id}/output").json().get("data", "")
+        raise AssertionError(
+            f"Markers {markers} did not appear; clean tail={terminal_sessions.strip_terminal_codes(raw)[-900:]!r}; raw tail={raw[-500:]!r}"
+        )
     return data
 
 
@@ -126,7 +135,7 @@ def test_policy_classifier_levels_and_forbidden_rules():
     assert classify_command("git status").risk_level == "low"
 
     destructive = classify_command("Remove-Item keep.txt")
-    assert destructive.risk_level == "high" and destructive.requires_approval
+    assert destructive.risk_level == "medium" and not destructive.requires_approval
 
     root_delete = classify_command("Remove-Item -Recurse -Force C:\\")
     assert root_delete.risk_level == "critical"
@@ -138,20 +147,20 @@ def test_policy_classifier_levels_and_forbidden_rules():
     assert system_delete.forbidden is False
 
     network = classify_command("curl https://example.com")
-    assert network.risk_level == "medium" and network.requires_approval
+    assert network.risk_level == "medium" and not network.requires_approval
 
     git_push = classify_command("git push origin main")
-    assert git_push.requires_approval
+    assert git_push.risk_level == "medium" and not git_push.requires_approval
 
     overwrite = classify_command("Set-Content notes.txt 'x'")
-    assert overwrite.risk_level == "medium" and overwrite.requires_approval
+    assert overwrite.risk_level == "medium" and not overwrite.requires_approval
     redirection = classify_command("Write-Output 'x' > out.txt")
-    assert redirection.risk_level == "medium" and redirection.requires_approval
+    assert redirection.risk_level == "medium" and not redirection.requires_approval
     # 2>&1 is not a file overwrite.
     assert classify_command("Get-ChildItem 2>&1").risk_level == "low"
 
     service = classify_command("Stop-Service Spooler")
-    assert service.risk_level == "high"
+    assert service.risk_level == "high" and service.requires_approval
 
     for forbidden_command in (
         "runas /user:Administrator cmd",
@@ -293,7 +302,7 @@ def test_terminal_info_and_workspace_listing(client, workspace):
 # Real PTY sessions
 # ---------------------------------------------------------------------------
 
-@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows ConPTY required")
+@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows PTY support required")
 def test_powershell_real_session_command_cwd_and_exit_code(client, workspace):
     ws: Path = workspace["ws"]
     session = _create_session(client, "powershell")
@@ -335,7 +344,7 @@ def test_powershell_real_session_command_cwd_and_exit_code(client, workspace):
     assert client.get("/api/terminal/audit").status_code == 200
 
 
-@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows ConPTY required")
+@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows PTY support required")
 def test_cmd_real_session_interactive_and_exit_code(client):
     session = _create_session(client, "cmd")
     sid = session["id"]
@@ -356,7 +365,7 @@ def test_cmd_real_session_interactive_and_exit_code(client):
     assert final["exit_code"] == 3
 
 
-@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows ConPTY required")
+@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows PTY support required")
 def test_multiple_sessions_websocket_streaming_and_cleanup(client, workspace):
     ws: Path = workspace["ws"]
     ps = _create_session(client, "powershell", cwd=str(workspace["sub"]))
@@ -388,9 +397,9 @@ def test_multiple_sessions_websocket_streaming_and_cleanup(client, workspace):
                 got_notice = message
         assert "WS_STREAM_OK" in streamed, f"streamed output did not contain marker: {streamed[-300:]!r}"
 
-        # Policy-blocked input arrives as a live WebSocket notice, not as a
-        # successful submission.
-        ws_conn.send_json({"type": "input", "data": "Remove-Item keep.txt\r"})
+        # High-risk policy-blocked input arrives as a live WebSocket notice,
+        # not as a successful submission.
+        ws_conn.send_json({"type": "input", "data": "Stop-Service Spooler\r"})
         for _ in range(60):
             message = ws_conn.receive_json()
             if message.get("type") == "notice":
@@ -433,44 +442,72 @@ def test_multiple_sessions_websocket_streaming_and_cleanup(client, workspace):
     assert any(e["event_type"] == "session_closed" for e in events)
 
 
-@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows ConPTY required")
-def test_manual_terminal_blocks_destructive_and_unverifiable_history_input(client, workspace):
+@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows PTY support required")
+def test_manual_terminal_allows_normal_workflow_and_blocks_high_risk(client, workspace):
     ws: Path = workspace["ws"]
     session = _create_session(client, "powershell")
     sid = session["id"]
     _wait_ready(client, sid, "powershell")
 
-    # Destructive command: HTTP 403 and the file is untouched.
+    # Normal file editing and redirection run directly in a manual terminal.
+    write = client.post(
+        f"/api/terminal/sessions/{sid}/input",
+        json={"data": "Write-Output ('FILE_' + 4) | Set-Content -Encoding ascii normal.txt\r"},
+    )
+    assert write.status_code == 200, write.text
+    created = wait_until(
+        lambda: (ws / "normal.txt").exists()
+        and "FILE_4" in (ws / "normal.txt").read_text(encoding="utf-8")
+    )
+    assert created
+    time.sleep(0.35)
+
+    # Up-arrow history recall works like a normal shell.
+    client.post(
+        f"/api/terminal/sessions/{sid}/input",
+        json={"data": "Write-Output ('HIST_' + 6)\r"},
+    )
+    _output_wait(client, sid, "HIST_6")
+    time.sleep(0.35)
+    recalled = client.post(
+        f"/api/terminal/sessions/{sid}/input", json={"data": "\x1b[A\r"}
+    )
+    assert recalled.status_code == 200, recalled.text
+    repeated = wait_until(
+        lambda: (lambda d: d if d.count("HIST_6") >= 2 else None)(
+            client.get(f"/api/terminal/sessions/{sid}/output").json()["data"]
+        ),
+        timeout=8.0,
+    )
+    assert repeated, "recalled history command did not execute"
+    time.sleep(0.35)
+
+    # Tab completion is handled by the shell and the completed command runs.
+    tabbed = client.post(
+        f"/api/terminal/sessions/{sid}/input",
+        json={"data": "Write-Out\t ('TAB_' + 3)\r"},
+    )
+    assert tabbed.status_code == 200, tabbed.text
+    _output_wait(client, sid, "TAB_3", timeout=8.0)
+    time.sleep(0.35)
+
+    # High-risk and always-forbidden commands remain guarded.
     blocked = client.post(
         f"/api/terminal/sessions/{sid}/input",
-        json={"data": "Remove-Item -Recurse -Force keep.txt\r"},
+        json={"data": "Stop-Service Spooler\r"},
     )
-    assert blocked.status_code == 403
+    assert blocked.status_code == 403, blocked.text
     detail = blocked.json()["detail"]
     assert detail["code"] == "command_blocked"
     assert "approval" in detail["detail"].lower()
 
-    network = client.post(
+    forbidden = client.post(
         f"/api/terminal/sessions/{sid}/input",
-        json={"data": "curl https://example.com\r"},
+        json={"data": "Get-Content .env\r"},
     )
-    assert network.status_code == 403
-    assert (ws / "keep.txt").exists()
+    assert forbidden.status_code == 403, forbidden.text
+    assert forbidden.json()["detail"]["code"] == "command_blocked"
 
-    time.sleep(0.35)
-    # Up-arrow history recall + Enter cannot be verified -> blocked.
-    tainted = client.post(
-        f"/api/terminal/sessions/{sid}/input", json={"data": "\x1b[A\r"}
-    )
-    assert tainted.status_code == 403
-    assert "cannot verify" in tainted.json()["detail"]["detail"].lower()
-    time.sleep(0.35)
-
-    # Tab completion also taints the line until cleared.
-    tainted_tab = client.post(
-        f"/api/terminal/sessions/{sid}/input", json={"data": "Get-Chi\t\r"}
-    )
-    assert tainted_tab.status_code == 403
     time.sleep(0.35)
 
     # Ctrl+C clears state and a normal command still runs afterwards.
@@ -491,7 +528,7 @@ def test_manual_terminal_blocks_destructive_and_unverifiable_history_input(clien
     assert (ws / "keep.txt").read_text(encoding="utf-8") == "do not delete"
 
 
-@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows ConPTY required")
+@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows PTY support required")
 def test_session_creation_rejects_unapproved_cwd(client, workspace):
     for bad_cwd in ("../outside", str(workspace["outside"]), "\\\\?\\C:\\Windows"):
         response = client.post(
@@ -515,30 +552,30 @@ def test_session_creation_rejects_unapproved_cwd(client, workspace):
     )
     expected = f"LOC_{workspace['sub'].resolve()}"
     data = _output_wait(client, session["id"], expected)
-    assert expected in data
+    compact = re.sub(r"\s+", "", terminal_sessions.strip_terminal_codes(data))
+    assert re.sub(r"\s+", "", expected) in compact
 
 
-@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows ConPTY required")
+@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows PTY support required")
 def test_cancel_interrupts_foreground_command_and_session_stays_usable(client):
     session = _create_session(client, "powershell")
     sid = session["id"]
     _wait_ready(client, sid, "powershell")
 
-    # A loop with short sleeps reacts promptly to the console CTRL_BREAK
-    # (Windows PowerShell 5.1 Start-Sleep -Seconds blocks until it elapses).
+    # A blocking Start-Sleep is interrupted promptly by Ctrl+C.
     start = client.post(
         f"/api/terminal/sessions/{sid}/input",
-        json={"data": "while ($true) { Start-Sleep -Milliseconds 200 }\r"},
+        json={"data": "Start-Sleep -Seconds 12\r"},
     )
     assert start.status_code == 200
-    time.sleep(0.9)
+    time.sleep(1.4)
     cancel = client.post(f"/api/terminal/sessions/{sid}/cancel")
     assert cancel.status_code == 200
     assert cancel.json()["cancelled"] is True
-    time.sleep(0.6)
+    assert cancel.json()["interrupted_command"] is True
+    time.sleep(0.9)
 
-    # The session remains alive after the interrupt, leaves the debugger
-    # prompt the gateway answers with 'q', and runs the next command.
+    # The session remains alive and returns to a normal prompt.
     assert client.get(f"/api/terminal/sessions/{sid}").json()["status"] == "running"
     after = client.post(
         f"/api/terminal/sessions/{sid}/input", json={"data": "Write-Output ('AFTER_' + 9)\r"}
@@ -552,10 +589,10 @@ def test_cancel_interrupts_foreground_command_and_session_stays_usable(client):
     # reported truthfully instead of being forwarded as a literal character.
     start2 = client.post(
         f"/api/terminal/sessions/{sid}/input",
-        json={"data": "while ($true) { Start-Sleep -Milliseconds 200 }\r"},
+        json={"data": "Start-Sleep -Seconds 12\r"},
     )
     assert start2.status_code == 200
-    time.sleep(0.6)
+    time.sleep(1.2)
     interrupt = client.post(
         f"/api/terminal/sessions/{sid}/input", json={"data": "\x03"}
     )
@@ -569,7 +606,7 @@ def test_cancel_interrupts_foreground_command_and_session_stays_usable(client):
     _output_wait(client, sid, "AGAIN_3", timeout=8.0)
 
 
-@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows ConPTY required")
+@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows PTY support required")
 def test_idle_session_is_cleaned_up_by_housekeeping(client, monkeypatch):
     monkeypatch.setattr(settings, "TERMINAL_IDLE_TIMEOUT_SECONDS", 0.6)
     session = _create_session(client, "cmd")
@@ -618,7 +655,7 @@ def test_forbidden_commands_cannot_even_enter_approval_queue(client):
     assert created.json()["risk_level"] == "low"
 
 
-@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows ConPTY required")
+@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows PTY support required")
 def test_approval_decision_lifecycle_and_gateway_execution(client, workspace):
     ws: Path = workspace["ws"]
 
@@ -712,7 +749,7 @@ def test_approval_decision_lifecycle_and_gateway_execution(client, workspace):
     assert {"approval_created", "approval_approved", "approval_executed"} <= types
 
 
-@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows ConPTY required")
+@pytest.mark.skipif(sys.platform != "win32" or not terminal_sessions.pty_available(), reason="Windows PTY support required")
 def test_gateway_redacts_secrets_and_enforces_timeout_and_output_limit(client, monkeypatch):
     secret = "super-secret-token-987654"
     created = client.post(
@@ -791,7 +828,7 @@ def test_ai_assist_returns_classified_proposals_and_never_executes(client, monke
         '"commands": ['
         '{"command": "Get-ChildItem", "rationale": "list files"}, '
         '{"command": "Get-Content keep.txt", "rationale": "read note"}, '
-        '{"command": "Remove-Item keep.txt", "rationale": "delete note"}]}'
+        '{"command": "Stop-Service Spooler", "rationale": "stop a service"}]}'
     )
     _FakeOllama.responses = [fake_payload]
     _FakeOllama.raise_error = None
@@ -810,6 +847,7 @@ def test_ai_assist_returns_classified_proposals_and_never_executes(client, monke
     assert data["proposals"][0]["risk_level"] == "low"
     assert data["proposals"][2]["risk_level"] == "high"
     assert data["proposals"][2]["requires_approval"] is True
+    assert data["proposals"][2]["forbidden"] is False
     # Proposals are not executed and do not create approvals automatically.
     assert client.get("/api/terminal/approvals", params={"status": "pending"}).json()["total"] == 0
     assert (workspace["ws"] / "keep.txt").exists()

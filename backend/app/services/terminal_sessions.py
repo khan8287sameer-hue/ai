@@ -1,9 +1,11 @@
 """Persistent PTY terminal session manager for the Elevyn Integrated Terminal.
 
-Uses pywinpty (ConPTY) on Windows for real PowerShell and CMD sessions. Output
-is streamed to WebSocket subscribers from a reader thread, buffered in a
-bounded in-memory ring, and never simulated. Session metadata and redacted
-audit events are persisted in SQLite; raw output is not persisted.
+Uses pywinpty (WinPTY backend) on Windows for real PowerShell and CMD sessions.
+WinPTY is used instead of ConPTY because it delivers raw Ctrl+C bytes as a real
+console interrupt for foreground commands, while ConPTY treats written 0x03 as
+plain text. Output is streamed to WebSocket subscribers from a reader thread,
+buffered in a bounded in-memory ring, and never simulated. Session metadata and
+redacted audit events are persisted in SQLite; raw output is not persisted.
 """
 
 from __future__ import annotations
@@ -11,14 +13,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-import subprocess
 import sys
 import threading
 import time
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
 from app.core.config import settings
@@ -41,8 +41,10 @@ from app.services.terminal_policy import (
 
 try:  # pragma: no cover - platform dependent import
     from winpty import PtyProcess  # type: ignore
+    from winpty.enums import Backend as WinPtyBackend  # type: ignore
 except Exception:  # pragma: no cover
     PtyProcess = None  # type: ignore
+    WinPtyBackend = None  # type: ignore
 
 logger = logging.getLogger(__name__)
 
@@ -63,10 +65,6 @@ _ANSI_RE = re.compile(
 def strip_terminal_codes(text: str) -> str:
     """Remove ANSI/VT escape sequences and non-printable control characters."""
     return _ANSI_RE.sub("", text or "")
-
-
-def _console_break_helper_path() -> Path:
-    return Path(__file__).with_name("_console_break_helper.py")
 
 
 @dataclass
@@ -110,6 +108,7 @@ class TerminalSession:
     stripped_tail: str = ""
     stripped_total: int = 0
     command_running: bool = False
+    interrupt_clear_len: int = 0
 
 
 def pty_available() -> bool:
@@ -213,7 +212,7 @@ class TerminalManager:
         return {
             "platform": sys.platform,
             "supported": pty_available(),
-            "backend": "pywinpty (ConPTY)" if pty_available() else None,
+            "backend": "pywinpty (WinPTY)" if pty_available() else None,
             "shells": [
                 {
                     "id": spec.id,
@@ -242,12 +241,16 @@ class TerminalManager:
                 "max_rows": 120,
             },
             "policy": {
-                "manual_allowed": "Low-risk workspace commands only.",
+                "manual_allowed": (
+                    "Normal shell interaction: typing, editing, history recall, tab completion, "
+                    "pipelines, redirection, file edits/copies/moves/deletions, local tools, "
+                    "package managers, network clients and Git workflows."
+                ),
                 "approval_required": (
-                    "Destructive file operations, overwrites/redirection, process kill/spawn, "
-                    "dynamic code evaluation, package installs/publishing, remote Git, network "
-                    "tools, services, scheduled tasks, registry, firewall, execution policy and "
-                    "permission changes."
+                    "High-risk and critical operations: services, scheduled tasks, registry, "
+                    "firewall, execution policy, permission/ownership changes, process "
+                    "kill/spawn, dynamic code evaluation, destructive Git operations and "
+                    "disk/system commands."
                 ),
                 "always_forbidden": (
                     "Privilege elevation (runas/sudo/-Verb RunAs) and access to elevyn.log "
@@ -398,7 +401,7 @@ class TerminalManager:
     ) -> Dict[str, Any]:
         if not pty_available():
             raise TerminalError(
-                "Live terminal sessions require Windows ConPTY (pywinpty); "
+                "Live terminal sessions require Windows PTY support (pywinpty); "
                 "this host cannot open real PTY sessions.",
                 status_code=501,
                 code="pty_unsupported",
@@ -424,6 +427,7 @@ class TerminalManager:
                     cwd=str(resolved_cwd),
                     env=build_child_env(),
                     dimensions=(rows, cols),
+                    backend=WinPtyBackend.WinPTY,
                 )
             except Exception as exc:
                 raise TerminalError(
@@ -561,30 +565,31 @@ class TerminalManager:
     def _ends_with_prompt(session: TerminalSession) -> bool:
         """Heuristically detect that a shell prompt is the latest output.
 
-        Used only to decide whether Ctrl+C / cancel should clear the current
-        input line (raw 0x03 works at a prompt) or raise a real console
-        CTRL_BREAK for a foreground command (raw 0x03 is treated as text while
-        a command runs). Policy enforcement never depends on this heuristic.
+        Used only to decide whether the cancel endpoint should clear the
+        current input line or interrupt a foreground command. Policy
+        enforcement never depends on this heuristic.
         """
         tail = session.stripped_tail
         if not tail:
             return False
+        stripped = tail.rstrip()
+        if not stripped.endswith(">"):
+            return False
         if session.shell == "powershell":
-            # A real prompt is the only ">" on its line: "PS C:\dir> " or the
-            # debugger prompt "[DBG]: PS C:\dir>> ". PSReadLine partial-line
-            # redraws such as "PS C:\dir> w> " therefore do not match.
-            return (
-                re.search(
-                    r"(?:^|[\r\n])(?:PS [^\r\n>]*> |\[DBG\]: PS [^\r\n>]*>> )$",
-                    tail,
-                )
-                is not None
-            )
+            window = stripped[-800:]
+            return "PS " in window or "[DBG]:" in window
         if session.shell == "cmd":
-            return (
-                re.search(r"(?:^|[\r\n])[A-Za-z]:\\[^\r\n>]*>$", tail) is not None
-            )
+            window = stripped[-400:]
+            return bool(re.search(r"[A-Za-z]:\\", window))
         return False
+
+    def _new_stripped_since(self, session: TerminalSession, marker: int) -> str:
+        """Return ANSI-stripped output produced after ``marker`` (total count)."""
+        count = max(0, session.stripped_total - marker)
+        if count == 0:
+            return ""
+        tail = session.stripped_tail
+        return tail if count >= len(tail) else tail[-count:]
 
     def _emit_notice(
         self,
@@ -740,69 +745,43 @@ class TerminalManager:
         tail = session.stripped_tail
         return tail if count >= len(tail) else tail[-count:]
 
-    def _send_console_break(self, pid: int) -> bool:
-        """Raise CTRL_BREAK on a ConPTY console via a short-lived helper.
+    @staticmethod
+    def _erase_line_sequence(length: int) -> str:
+        """Return a safe line-erase sequence for WinPTY-hosted shells.
 
-        Returns True when the helper attached and raised the event. The helper
-        itself is usually terminated by the event it raised (STATUS_CONTROL_C_EXIT),
-        which counts as success.
+        WinPTY translates a raw 0x03 at an idle prompt into a literal ``c``
+        instead of clearing the line (Ctrl+C only interrupts a running
+        command). Moving to end-of-line and sending backspaces removes the
+        pending input without submitting it in both PowerShell and CMD.
         """
-        if sys.platform != "win32" or pid <= 0:
-            return False
-        helper = _console_break_helper_path()
-        if not helper.is_file():
-            return False
-        try:
-            completed = subprocess.run(
-                [sys.executable, str(helper), str(pid), "b"],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=6.0,
-                creationflags=int(getattr(subprocess, "CREATE_NO_WINDOW", 0)),
-            )
-        except (OSError, subprocess.SubprocessError):
-            return False
-        return completed.returncode in (0, 0xC000013A, 3221225786)
+        count = max(0, min(int(length) + 4, 4096))
+        return ("\x05" if int(length) > 0 else "") + ("\x7f" * count)
 
     def _interrupt_session(self, session: TerminalSession) -> bool:
         """Interrupt the foreground operation without killing the shell.
 
-        Raw 0x03 written to a ConPTY input pipe is treated as text by the hosted
-        shell, so cancellation raises a real console CTRL_BREAK event on the
-        pseudo console. PowerShell handles CTRL_BREAK by suspending the pipeline
-        and entering its debugger prompt (``[DBG]: PS ...>>``); when that prompt
-        is observed the gateway answers ``q`` to abort the suspended pipeline
-        and return to the normal prompt. CMD returns to its prompt directly.
+        WinPTY maps a standalone raw 0x03 to a real Ctrl+C console event while
+        a foreground command is running. At an idle prompt WinPTY instead
+        inserts a literal ``c``; idle cancellation therefore only erases any
+        pending input line with Ctrl+E + backspaces and never sends 0x03. The
+        two situations are distinguished by the tracked running flag plus the
+        prompt heuristic.
         """
         with session.lock:
             if session.finalized:
                 return False
-            marker = session.stripped_total
-            shell = session.shell
-            pid = session.pid
-        if not self._send_console_break(pid):
-            return False
-        if shell == "powershell":
-            deadline = time.monotonic() + 2.0
-            debugger_seen = False
-            while time.monotonic() < deadline:
-                with session.lock:
-                    if session.finalized:
-                        return True
-                    if "[DBG]:" in self._new_stripped_since(session, marker):
-                        debugger_seen = True
-                        break
-                time.sleep(0.05)
-            if debugger_seen:
-                with session.lock:
-                    if not session.finalized:
-                        try:
-                            session.proc.write("q\r")
-                        except Exception:
-                            pass
-                        session.last_activity_monotonic = time.monotonic()
-                        session.last_activity_at = utc_now_iso()
+            clear_len = session.interrupt_clear_len
+            session.interrupt_clear_len = 0
+            running = session.command_running and not self._ends_with_prompt(session)
+            try:
+                if running:
+                    session.proc.write("\x03")
+                elif clear_len > 0:
+                    session.proc.write(self._erase_line_sequence(clear_len))
+            except Exception:
+                return False
+            session.last_activity_monotonic = time.monotonic()
+            session.last_activity_at = utc_now_iso()
         return True
 
     def _process_chars(
@@ -813,10 +792,12 @@ class TerminalManager:
         Returns ``(text_to_write_to_pty, blocked_messages, interrupt_requested)``.
 
         Character keys are forwarded immediately so the shell echoes normally.
-        On Enter the gateway evaluates the tracked line: allowed lines submit
-        with CR; blocked or unverifiable lines are cleared with Ctrl+C instead
-        of being submitted. Ctrl+C is reported as an interrupt request so the
-        caller can raise a real console CTRL_BREAK event.
+        On Enter the gateway evaluates directly typed lines: ordinary commands
+        submit with CR while forbidden or high-risk commands are cleared with
+        Ctrl+C and reported for approval. Lines edited with shell history,
+        completion or other interactive editing are forwarded unchanged so the
+        terminal behaves like a normal shell. Ctrl+C is reported as an
+        interrupt request so the caller can send a real console interrupt.
         """
         out: List[str] = []
         blocked: List[str] = []
@@ -905,20 +886,38 @@ class TerminalManager:
                     # Empty prompt submission: forward Enter unchanged.
                     out.append("\r")
                 elif tainted:
-                    # Line was edited through history recall, completion or an
-                    # unparsed escape. Clear the shell's pending input instead
-                    # of submitting something the policy guard cannot verify.
-                    message = (
-                        "Blocked: this line used history recall, tab completion or an "
-                        "unverified cursor escape, so the gateway cannot verify it. "
-                        "Press Ctrl+C and retype the command (browser history buttons "
-                        "insert commands you can verify)."
+                    # History recall, completion and other terminal line editing
+                    # change the shell's own input buffer in ways a side-channel
+                    # tracker cannot observe. Forward Enter so the terminal
+                    # behaves like a normal shell; the guard still covers
+                    # directly typed complete command lines.
+                    out.append("\r")
+                    session.command_count += 1
+                    session.command_running = True
+                    session.last_activity_monotonic = time.monotonic()
+                    session.last_activity_at = utc_now_iso()
+                    self._audit(
+                        "input",
+                        session_id=session.id,
+                        actor="user",
+                        summary=redact_secrets(line or "<interactive line edit>", 600),
+                        metadata={
+                            "risk_level": "unverified_interactive",
+                            "command": redact_secrets(line, 600),
+                            "via": "shell_editing",
+                        },
                     )
-                    blocked.append(message)
-                    out.append("\x03")
+                    try:
+                        terminal_repo.update_session_record(
+                            session.id,
+                            command_count=session.command_count,
+                            last_activity_at=session.last_activity_at,
+                        )
+                    except Exception:
+                        pass
                 else:
                     decision = classify_command(line)
-                    if decision.forbidden or decision.requires_approval:
+                    if decision.forbidden or decision.risk_level in ("high", "critical"):
                         reasons = "; ".join(decision.reasons) or "Command requires approval."
                         kind = "forbidden" if decision.forbidden else "requires approval"
                         message = (
@@ -926,7 +925,7 @@ class TerminalManager:
                             "Submit it in the AI Terminal tab so it can be reviewed and approved."
                         )
                         blocked.append(message)
-                        out.append("\x03")
+                        out.append(self._erase_line_sequence(len(line)))
                         self._audit(
                             "input_blocked",
                             session_id=session.id,
@@ -968,25 +967,26 @@ class TerminalManager:
                 continue
 
             if ch == "\t":
-                # Tab completion: forwarded, but the shell's resulting line is
-                # unknown to the gateway, so require the user to clear/retype.
+                # Tab completion is handled by the shell; the resulting line is
+                # not mirrored in the tracker, so mark the line as interactive.
                 session.tainted = True
                 out.append(ch)
                 i += 1
                 continue
 
             if ch == "\x03":  # Ctrl+C
+                pending_len = len(session.line_buffer)
+                if session.tainted or session.esc_pending:
+                    pending_len = 512
+                session.interrupt_clear_len = pending_len
                 session.line_buffer = []
                 session.cursor = 0
                 session.tainted = False
                 session.esc_pending = ""
-                if session.command_running:
-                    # A foreground command is running: raw 0x03 does not
-                    # interrupt it in ConPTY, so raise a console CTRL_BREAK.
-                    interrupt_requested = True
-                else:
-                    # At the prompt, 0x03 clears the pending input line.
-                    out.append(ch)
+                # Always route through the console interrupt path: WinPTY
+                # maps 0x03 to a real interrupt while a command runs and the
+                # follow-up cleanup removes any literal 'c' at an idle prompt.
+                interrupt_requested = True
                 i += 1
                 continue
 
@@ -1094,7 +1094,7 @@ class TerminalManager:
                 "session_cancelled",
                 session_id=session_id,
                 actor="user",
-                summary="Sent Ctrl+C (console CTRL_BREAK) to cancel the current input/foreground operation.",
+                summary="Sent Ctrl+C to cancel the current input/foreground operation.",
                 metadata={"via": "terminal_input", "delivered": interrupted},
             )
             if not interrupted:
@@ -1128,38 +1128,30 @@ class TerminalManager:
                 "Terminal session is not running.", 409, "session_not_running"
             )
         with session.lock:
+            pending_len = len(session.line_buffer)
+            if session.tainted or session.esc_pending:
+                pending_len = 512
+            session.interrupt_clear_len = pending_len
+            running = not self._ends_with_prompt(session) and bool(session.stripped_tail)
             session.line_buffer = []
             session.cursor = 0
             session.tainted = False
             session.esc_pending = ""
             session.last_activity_monotonic = time.monotonic()
             session.last_activity_at = utc_now_iso()
-            running = session.command_running
-            if not running:
-                # At the prompt there is no foreground command to interrupt:
-                # a literal 0x03 clears the pending line in both shells.
-                try:
-                    session.proc.write("\x03")
-                except Exception as exc:
-                    raise TerminalError(
-                        f"Could not clear terminal input: {exc}",
-                        status_code=409,
-                        code="write_failed",
-                    ) from exc
-        if running:
-            delivered = self._interrupt_session(session)
-            if not delivered:
-                raise TerminalError(
-                    "Could not deliver the interrupt signal to this terminal session.",
-                    status_code=503,
-                    code="cancel_unavailable",
-                )
+        delivered = self._interrupt_session(session)
+        if not delivered:
+            raise TerminalError(
+                "Could not deliver the interrupt signal to this terminal session.",
+                status_code=503,
+                code="cancel_unavailable",
+            )
         self._audit(
             "session_cancelled",
             session_id=session_id,
             actor="user",
             summary=(
-                "Interrupted the foreground command (console CTRL_BREAK)."
+                "Interrupted the foreground command with Ctrl+C."
                 if running
                 else "Cleared the pending terminal input line."
             ),

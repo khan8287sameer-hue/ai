@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
   closeTerminalSession,
@@ -12,29 +11,49 @@ import {
   type TerminalSession as BackendSession,
   type TerminalShell,
 } from "@/lib/terminal";
-import { PageWrapper, ContentArea } from "@/components/layout/page-wrapper";
+import { PageWrapper } from "@/components/layout/page-wrapper";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { useSidebar } from "@/hooks/use-sidebar";
 import { AIAssistantPanel } from "@/components/terminal/AIAssistantPanel";
 import { cn } from "@/lib/utils";
-import { Plus, Maximize2, RefreshCw, ShieldAlert, Terminal as TerminalIcon, X } from "lucide-react";
+import {
+  Maximize2,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  Terminal as TerminalIcon,
+  X,
+} from "lucide-react";
 
-const TerminalSession = dynamic(() => import("@/components/terminal/TerminalSession").then((mod) => mod.TerminalSession), {
-  ssr: false,
-  loading: () => (
-    <div className="h-full w-full flex items-center justify-center text-text-muted text-[11px]">
-      Loading terminal…
-    </div>
-  ),
-});
+const TerminalSession = dynamic(
+  () =>
+    import("@/components/terminal/TerminalSession").then(
+      (mod) => mod.TerminalSession
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center text-[11px] text-text-muted">
+        Loading terminal…
+      </div>
+    ),
+  }
+);
 
 const BACKEND_LABEL = (
   process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:8000"
 ).replace(/^https?:\/\//, "");
 
+interface InitResult {
+  info: TerminalInfo | null;
+  infoError: string | null;
+  sessions: BackendSession[];
+  targetId: string | null;
+  error: string | null;
+}
+
 export default function TerminalPage() {
-  const router = useRouter();
   const {
     isCollapsed,
     isMobileOpen,
@@ -42,112 +61,168 @@ export default function TerminalPage() {
     openMobileSidebar,
     closeMobileSidebar,
   } = useSidebar();
-  // Initial session comes from ?session=... read client-side after mount.
-  // (Reading searchParams prop synchronously breaks Next 16 prerendering.)
 
   const [info, setInfo] = useState<TerminalInfo | null>(null);
   const [sessions, setSessions] = useState<BackendSession[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-
-  useEffect(() => {
-    const id = setTimeout(() => {
-      const session = new URLSearchParams(window.location.search).get("session");
-      if (session) setActiveId(session);
-    }, 0);
-    return () => clearTimeout(id);
-  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [selectedShell, setSelectedShell] = useState<TerminalShell>("powershell");
-  const sessionsRef = useRef<Set<string>>(new Set());
+  const [selectedShell, setSelectedShell] =
+    useState<TerminalShell>("powershell");
+  const [creating, setCreating] = useState(false);
+  const initPromiseRef = useRef<Promise<InitResult> | null>(null);
 
   const activeSession = useMemo(
     () => sessions.find((s) => s.id === activeId) ?? null,
     [sessions, activeId]
   );
 
-  // Shell options from info.
-  const shellOptions = useMemo<{ id: TerminalShell; label: string }[]>(
-    () => {
-      if (!info) return [];
-      const map: Record<string, string> = {};
-      info.shells.forEach((s) => {
-        map[s.id] = s.label;
-      });
-      return Object.entries(map).map(([id, label]) => ({
-        id: id as TerminalShell,
-        label,
-      }));
-    },
-    [info]
-  );
+  const shellOptions = useMemo<{ id: TerminalShell; label: string }[]>(() => {
+    if (!info) return [];
+    return info.shells.map((s) => ({
+      id: s.id,
+      label: s.label,
+    }));
+  }, [info]);
 
-  const fetchInfo = useCallback(async () => {
-    try {
-      const data = await getTerminalInfo();
-      setInfo(data);
-      if (data.shells.length && !selectedShell) {
-        setSelectedShell(data.shells[0].id as TerminalShell);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load terminal info.");
+  // One idempotent bootstrap per page mount: load capabilities + live sessions
+  // and open a fresh live session automatically when none exists. The shared
+  // promise avoids duplicate session creation under React StrictMode.
+  useEffect(() => {
+    let alive = true;
+    if (!initPromiseRef.current) {
+      initPromiseRef.current = (async (): Promise<InitResult> => {
+        let terminalInfo: TerminalInfo | null = null;
+        let infoError: string | null = null;
+        try {
+          terminalInfo = await getTerminalInfo();
+        } catch (err) {
+          infoError =
+            err instanceof Error
+              ? err.message
+              : "Could not load terminal info.";
+        }
+
+        let list: BackendSession[] = [];
+        let listError: string | null = null;
+        try {
+          const data = await getTerminalSessions(false, 50);
+          list = data.sessions;
+        } catch (err) {
+          listError =
+            err instanceof Error
+              ? err.message
+              : "Could not list terminal sessions.";
+        }
+
+        const requested =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search).get("session")
+            : null;
+        let targetId =
+          requested && list.some((s) => s.id === requested)
+            ? requested
+            : list[0]?.id ?? null;
+
+        let createError: string | null = null;
+        if (!targetId && terminalInfo?.supported) {
+          const preferred =
+            terminalInfo.shells.find(
+              (s) => s.id === "powershell" && s.available
+            )?.id ??
+            terminalInfo.shells.find((s) => s.available)?.id ??
+            "powershell";
+          try {
+            const created = await createTerminalSession({
+              shell: preferred as TerminalShell,
+              cwd: null,
+            });
+            list = [created, ...list];
+            targetId = created.id;
+          } catch (err) {
+            createError =
+              err instanceof Error
+                ? err.message
+                : "Could not create a terminal session.";
+          }
+        }
+
+        return {
+          info: terminalInfo,
+          infoError,
+          sessions: list,
+          targetId,
+          error: infoError || listError || createError,
+        };
+      })();
     }
-  }, [selectedShell]);
 
-  const fetchSessions = useCallback(async () => {
+    void initPromiseRef.current
+      .then((result) => {
+        if (!alive) return;
+        if (result.info) {
+          setInfo(result.info);
+          const available =
+            result.info.shells.find((s) => s.available)?.id ??
+            result.info.shells[0]?.id;
+          if (available) setSelectedShell(available as TerminalShell);
+        }
+        setSessions(result.sessions);
+        setActiveId(result.targetId);
+        if (result.error) setError(result.error);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setError(
+          err instanceof Error ? err.message : "Could not initialize terminal."
+        );
+        setLoading(false);
+      });
+
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const refresh = useCallback(async () => {
     try {
       const data = await getTerminalSessions(false, 50);
-      const list = data.sessions;
-      setSessions(list);
-      list.forEach((s) => sessionsRef.current.add(s.id));
-      // Auto-select the initial session if provided, else the newest.
-      if (!activeId) {
-        const newest = list[0];
-        if (newest) setActiveId(newest.id);
-      } else if (!list.some((s) => s.id === activeId)) {
-        // Initial session id no longer exists; pick newest.
-        const newest = list[0];
-        if (newest) setActiveId(newest.id);
-        else setActiveId(null);
-      }
+      setSessions(data.sessions);
+      setActiveId((prev) => {
+        if (prev && data.sessions.some((s) => s.id === prev)) return prev;
+        return data.sessions[0]?.id ?? null;
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not list terminal sessions.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not list terminal sessions."
+      );
     }
-  }, [activeId]);
-
-  // Load info + sessions on mount.
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      await fetchInfo();
-      await fetchSessions();
-      if (mounted) setLoading(false);
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, [fetchInfo, fetchSessions]);
-
-  const refresh = useCallback(() => {
-    void fetchSessions();
-  }, [fetchSessions]);
+  }, []);
 
   const createSession = useCallback(async () => {
+    setCreating(true);
     setError(null);
     try {
       const created = await createTerminalSession({
         shell: selectedShell,
         cwd: null,
       });
-      setSessions((prev) => [created, ...prev]);
+      setSessions((prev) => [
+        created,
+        ...prev.filter((s) => s.id !== created.id),
+      ]);
       setActiveId(created.id);
-      sessionsRef.current.add(created.id);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not create terminal session."
       );
+    } finally {
+      setCreating(false);
     }
   }, [selectedShell]);
 
@@ -158,22 +233,27 @@ export default function TerminalPage() {
       } catch {
         // Ignore close errors; remove from UI regardless.
       }
-      setSessions((prev) => prev.filter((s) => s.id !== id));
-      sessionsRef.current.delete(id);
+      const remaining = sessions.filter((s) => s.id !== id);
+      setSessions(remaining);
       if (activeId === id) {
-        const remaining = sessions.filter((s) => s.id !== id);
-        setActiveId(remaining.length ? remaining[0].id : null);
+        if (remaining.length) {
+          setActiveId(remaining[0].id);
+        } else {
+          setActiveId(null);
+          // Like a native terminal, closing the last tab leaves a fresh
+          // ready-to-type session instead of a dead empty page.
+          if (info?.supported) void createSession();
+        }
       }
     },
-    [activeId, sessions]
+    [activeId, sessions, info?.supported, createSession]
   );
 
   const handleSelectSession = useCallback((id: string) => {
     setActiveId(id);
-    setAiOpen(false);
   }, []);
 
-  const shellLabel = shellOptions.find((s) => s.id === selectedShell)?.label ?? selectedShell;
+  const noPty = !loading && info !== null && !info.supported;
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#04070c]">
@@ -185,7 +265,7 @@ export default function TerminalPage() {
       />
       <div
         className={cn(
-          "relative flex min-w-0 flex-1 flex-col overflow-y-auto",
+          "relative flex h-screen min-w-0 flex-1 flex-col overflow-hidden",
           isCollapsed ? "md:ml-16" : "md:ml-64"
         )}
       >
@@ -194,24 +274,35 @@ export default function TerminalPage() {
           sectionSubtitle="Integrated local PTY terminal · PowerShell / CMD"
           onMenuToggle={openMobileSidebar}
         />
-        <PageWrapper className="min-h-0 flex-1">
-          <ContentArea className="space-y-3">
+        <PageWrapper className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4">
             {/* Terminal header bar */}
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+            <div className="flex shrink-0 flex-col gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                 <div className="flex items-center gap-2">
-                  <TerminalIcon className="h-5 w-5 text-viz-cyan" aria-hidden />
+                  <TerminalIcon
+                    className="h-5 w-5 shrink-0 text-viz-cyan"
+                    aria-hidden
+                  />
                   <div>
-                    <h1 className="text-sm font-semibold tracking-tight text-text-primary">Integrated Terminal</h1>
+                    <h1 className="text-sm font-semibold tracking-tight text-text-primary">
+                      Integrated Terminal
+                    </h1>
                     <p className="text-[10px] text-text-muted">
                       Real local PTY sessions · browser never executes shell
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="sr-only" htmlFor="terminal-new-shell">
+                    Shell for new session
+                  </label>
                   <select
+                    id="terminal-new-shell"
                     value={selectedShell}
-                    onChange={(e) => setSelectedShell(e.target.value as TerminalShell)}
+                    onChange={(e) =>
+                      setSelectedShell(e.target.value as TerminalShell)
+                    }
                     disabled={loading || !info?.supported}
                     className="rounded border border-white/[0.1] bg-black/40 px-2.5 py-1.5 text-[11px] font-mono text-text-secondary focus:border-viz-cyan/60 focus:outline-none disabled:opacity-50"
                   >
@@ -223,19 +314,20 @@ export default function TerminalPage() {
                   </select>
                   <button
                     type="button"
-                    onClick={createSession}
-                    disabled={loading || !info?.supported}
+                    onClick={() => void createSession()}
+                    disabled={loading || creating || !info?.supported}
                     className="flex items-center gap-1.5 rounded border border-viz-green/40 bg-viz-green/10 px-3 py-1.5 text-[11px] font-medium text-viz-green hover:bg-viz-green/20 disabled:opacity-50"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden />
-                    New session
+                    {creating ? "Starting…" : "New session"}
                   </button>
                   <button
                     type="button"
-                    onClick={refresh}
+                    onClick={() => void refresh()}
+                    aria-label="Refresh sessions"
+                    title="Refresh sessions"
                     className="flex h-8 w-8 items-center justify-center rounded border border-white/[0.1] bg-white/[0.03] text-text-secondary hover:text-viz-cyan"
                   >
-                    <span className="sr-only">Refresh sessions</span>
                     <RefreshCw className="h-4 w-4" aria-hidden />
                   </button>
                 </div>
@@ -249,26 +341,38 @@ export default function TerminalPage() {
                 </div>
               )}
 
-              {!info?.supported && (
+              {noPty && (
                 <div className="rounded-md border border-viz-orange/30 bg-viz-orange/[0.06] px-3 py-2">
                   <p className="text-[10px] text-viz-orange">
-                    Live PTY sessions are not supported on this host (Windows ConPTY required).
+                    Live PTY sessions are not supported on this host (Windows
+                    PTY required).
                   </p>
                 </div>
               )}
 
               {error && (
-                <div role="alert" className="rounded-md border border-viz-red/30 bg-viz-red/[0.06] px-3 py-2">
+                <div
+                  role="alert"
+                  className="flex items-start justify-between gap-2 rounded-md border border-viz-red/30 bg-viz-red/[0.06] px-3 py-2"
+                >
                   <p className="text-[10px] text-viz-red">{error}</p>
+                  <button
+                    type="button"
+                    onClick={() => setError(null)}
+                    aria-label="Dismiss error"
+                    className="shrink-0 text-viz-red/70 hover:text-viz-red"
+                  >
+                    <X className="h-3 w-3" aria-hidden />
+                  </button>
                 </div>
               )}
             </div>
 
             {/* Session tabs */}
-            <div className="flex shrink-0 overflow-x-auto border-b border-white/[0.08] pb-1 gap-1 scrollbar-hide sm:no-overflow" data-testid="terminal-tabs">
+            <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.08] pb-1 scrollbar-hide">
               {sessions.map((s) => {
                 const isActive = s.id === activeId;
-                const statusDot = s.status === "running" ? "bg-neon-green" : "bg-text-muted";
+                const isRunning = s.status === "running";
                 return (
                   <div
                     key={s.id}
@@ -291,10 +395,23 @@ export default function TerminalPage() {
                     )}
                   >
                     <span
-                      className={cn("h-1.5 w-1.5 rounded-full shrink-0", statusDot)}
+                      className={cn(
+                        "h-1.5 w-1.5 shrink-0 rounded-full",
+                        isRunning ? "bg-neon-green" : "bg-text-muted"
+                      )}
                     />
-                    <span className="truncate max-w-[140px] font-mono">{s.id.slice(0, 12)}…</span>
-                    <span className={cn("text-[9px]", s.status === "running" ? "text-neon-green" : "text-text-muted")}>
+                    <span className="max-w-[150px] truncate font-mono">
+                      {s.shell}
+                    </span>
+                    <span className="font-mono text-[10px] opacity-70">
+                      {s.id.slice(5, 11)}
+                    </span>
+                    <span
+                      className={cn(
+                        "text-[9px]",
+                        isRunning ? "text-neon-green" : "text-text-muted"
+                      )}
+                    >
                       {s.status}
                     </span>
                     <button
@@ -311,16 +428,34 @@ export default function TerminalPage() {
                   </div>
                 );
               })}
-              {sessions.length === 0 && (
-                <div className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-black/25 px-3 py-2 text-[10px] text-text-muted">
-                  No sessions. Create one to start.
+              {!loading && sessions.length === 0 && (
+                <div className="flex shrink-0 items-center gap-2 rounded-lg border border-white/[0.08] bg-black/25 px-3 py-2 text-[10px] text-text-muted">
+                  <span>No sessions.</span>
+                  {info?.supported && (
+                    <button
+                      type="button"
+                      onClick={() => void createSession()}
+                      disabled={creating}
+                      className="font-medium text-viz-green underline underline-offset-2 hover:text-neon-green disabled:opacity-50"
+                    >
+                      Start one
+                    </button>
+                  )}
                 </div>
               )}
               <button
                 type="button"
                 onClick={() => setAiOpen((v) => !v)}
                 aria-label={aiOpen ? "Hide AI assistant" : "Show AI assistant"}
-                className="ml-auto flex shrink-0 items-center justify-center w-8 h-8 rounded border border-white/[0.1] bg-white/[0.03] text-text-secondary hover:text-viz-purple"
+                aria-expanded={aiOpen}
+                aria-controls="terminal-ai-panel"
+                title="AI Terminal Assistant"
+                className={cn(
+                  "ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded border text-text-secondary",
+                  aiOpen
+                    ? "border-viz-purple/50 bg-viz-purple/15 text-viz-purple"
+                    : "border-white/[0.1] bg-white/[0.03] hover:text-viz-purple"
+                )}
               >
                 <ShieldAlert className="h-4 w-4" aria-hidden />
               </button>
@@ -329,55 +464,81 @@ export default function TerminalPage() {
             {/* Terminal viewport */}
             <div
               className={cn(
-                "flex-1 min-h-0 relative overflow-hidden bg-black-deep",
-                fullscreen ? "fixed inset-0 z-50 h-screen w-screen" : ""
+                "relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-black-deep",
+                fullscreen && "fixed inset-0 z-[80] h-screen w-screen rounded-none"
               )}
             >
-              {loading && !activeSession ? (
-                <div className="flex h-full flex-col items-center justify-center text-text-muted text-[11px]">
-                  {info?.supported ? "Loading terminal…" : "PTY unavailable on this host."}
+              {loading ? (
+                <div className="flex h-full flex-col items-center justify-center text-[11px] text-text-muted">
+                  {info?.supported === false
+                    ? "PTY unavailable on this host."
+                    : "Starting terminal…"}
                 </div>
-              ) : !info?.supported ? (
+              ) : noPty ? (
                 <div className="flex h-full flex-col items-center justify-center p-6 text-center">
-                  <p className="text-viz-orange font-medium">Live terminal sessions unsupported</p>
+                  <p className="font-medium text-viz-orange">
+                    Live terminal sessions unsupported
+                  </p>
                   <p className="mt-1 text-[11px] text-text-muted">
-                    Windows ConPTY (pywinpty) is required for real PTY sessions.
+                    Windows PTY support (pywinpty) is required for real PTY sessions.
                   </p>
                 </div>
               ) : activeSession ? (
                 <TerminalSession
+                  key={activeSession.id}
                   session={activeSession}
                   shell={activeSession.shell as TerminalShell}
                   cwd={activeSession.cwd}
                   fullscreen={fullscreen}
                   onToggleFullscreen={setFullscreen}
+                  onExit={() => void refresh()}
                 />
               ) : (
-                <div className="flex h-full flex-col items-center justify-center text-text-muted text-[11px]">
-                  Select or create a session to begin.
+                <div className="flex h-full flex-col items-center justify-center gap-2 text-[11px] text-text-muted">
+                  <span>Select or create a session to begin.</span>
+                  {info?.supported && (
+                    <button
+                      type="button"
+                      onClick={() => void createSession()}
+                      disabled={creating}
+                      className="rounded border border-viz-green/40 bg-viz-green/10 px-3 py-1.5 text-[11px] font-medium text-viz-green hover:bg-viz-green/20 disabled:opacity-50"
+                    >
+                      <Plus className="mr-1 inline h-3 w-3" aria-hidden />
+                      New session
+                    </button>
+                  )}
                 </div>
               )}
             </div>
-          </ContentArea>
+          </main>
         </PageWrapper>
 
-        {fullscreen ? null : (
-          <div className="fixed bottom-0 left-0 right-0 h-12 border-t border-white/[0.06] bg-black-deep/90 backdrop-blur flex items-center justify-between px-4 z-40">
-            <div className="flex items-center gap-3 text-[10px] font-mono text-text-secondary">
-              <span>Backend: {BACKEND_LABEL}</span>
-              <span className="text-viz-green">· PTY ready</span>
+        {!fullscreen && (
+          <footer className="z-40 flex h-9 shrink-0 items-center justify-between gap-3 border-t border-white/[0.06] bg-black-deep/95 px-3 text-[10px] font-mono text-text-secondary sm:px-4">
+            <div className="flex min-w-0 items-center gap-2 overflow-hidden sm:gap-3">
+              <span className="hidden sm:inline">Backend: {BACKEND_LABEL}</span>
+              <span
+                className={cn(
+                  "shrink-0",
+                  info?.supported ? "text-viz-green" : "text-viz-orange"
+                )}
+              >
+                · {info?.supported ? "PTY ready" : "PTY offline"}
+              </span>
               {activeSession && (
                 <>
-                  <span>· {activeSession.shell}</span>
-                  <span>· {activeSession.cwd}</span>
+                  <span className="shrink-0">· {activeSession.shell}</span>
+                  <span className="truncate text-text-muted">
+                    · {activeSession.cwd}
+                  </span>
                 </>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                onClick={refresh}
-                className="flex h-6 w-6 items-center justify-center rounded border border-white/[0.08] hover:bg-white/[0.05] text-xs"
+                onClick={() => void refresh()}
+                className="flex h-6 w-6 items-center justify-center rounded border border-white/[0.08] text-xs hover:bg-white/[0.05]"
                 aria-label="Refresh"
               >
                 <RefreshCw className="h-3 w-3" aria-hidden />
@@ -385,41 +546,40 @@ export default function TerminalPage() {
               <button
                 type="button"
                 onClick={() => setFullscreen(true)}
-                className="flex h-6 w-6 items-center justify-center rounded border border-white/[0.08] hover:bg-white/[0.05] text-xs"
+                disabled={!activeSession}
+                className="flex h-6 w-6 items-center justify-center rounded border border-white/[0.08] text-xs hover:bg-white/[0.05] disabled:opacity-40"
                 aria-label="Fullscreen"
               >
                 <Maximize2 className="h-3 w-3" aria-hidden />
               </button>
             </div>
-          </div>
+          </footer>
         )}
       </div>
 
-      {/* AI Assistant side panel */}
-      <div
-        className={cn(
-          "fixed inset-y-0 right-0 z-50 flex w-[420px] flex-col transition-transform duration-300 ease-out",
-          aiOpen ? "translate-x-0" : "translate-x-full",
-          "md:translate-x-0"
-        )}
-      >
-        <button
-          type="button"
-          onClick={() => setAiOpen(false)}
-          aria-label="Close AI assistant"
-          className="absolute left-0 top-1/2 -translate-y-1/2 -ml-8 rounded-l-lg border-r border-white/[0.08] bg-[#05090f] px-3 py-4 text-text-secondary hover:text-viz-purple"
-        >
-          <span className="sr-only">Close assistant</span>
-          <ShieldAlert className="h-4 w-4" aria-hidden />
-        </button>
-        <AIAssistantPanel
-          open={aiOpen}
-          onClose={() => setAiOpen(false)}
-          sessionId={activeSession?.id ?? null}
-          shell={activeSession?.shell ?? selectedShell}
-          cwd={activeSession?.cwd ?? null}
-        />
-      </div>
+      {/* AI Assistant side panel — mounted only while open so it never
+          intercepts pointer input over the terminal. */}
+      {aiOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-[1px]"
+            onClick={() => setAiOpen(false)}
+            aria-hidden="true"
+          />
+          <div
+            id="terminal-ai-panel"
+            className="fixed inset-y-0 right-0 z-[70] flex w-full max-w-[420px] flex-col shadow-2xl"
+          >
+            <AIAssistantPanel
+              open={aiOpen}
+              onClose={() => setAiOpen(false)}
+              sessionId={activeSession?.id ?? null}
+              shell={activeSession?.shell ?? selectedShell}
+              cwd={activeSession?.cwd ?? null}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 }

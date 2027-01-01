@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -23,7 +24,6 @@ import {
   Lock,
   MemoryStick,
   MessageCircle,
-  Network,
   PlugZap,
   Radar,
   Rocket,
@@ -348,22 +348,31 @@ export function Sidebar({
             isCollapsed && "md:justify-center md:px-2"
           )}
         >
-          <div className="relative h-8 w-8 shrink-0">
-            <div className="absolute inset-0 rounded-sm bg-neon-green opacity-20 blur"></div>
-            <div className="relative flex h-full w-full items-center justify-center rounded-sm border border-neon-green/30 bg-black-deep">
-              <span className="text-[10px] font-bold tracking-tighter text-neon-green">
-                eL
-              </span>
-            </div>
-          </div>
-          <span
+          <Link
+            href="/"
+            onClick={handleNavigate}
+            aria-label="elevyn.log home"
+            className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-violet-400/35 bg-black-deep shadow-[0_0_22px_-6px_rgba(168,85,247,0.65)]"
+          >
+            <Image
+              src="/elevyn-logo-mark.png"
+              alt="elevyn.log logo"
+              width={36}
+              height={36}
+              loading="eager"
+              className="h-full w-full object-cover"
+            />
+          </Link>
+          <Link
+            href="/"
+            onClick={handleNavigate}
             className={cn(
               "truncate text-lg font-bold tracking-tight text-text-primary",
               isCollapsed && "md:hidden"
             )}
           >
-            elevyn<span className="text-neon-green">.log</span>
-          </span>
+            elevyn<span className="text-violet-400">.log</span>
+          </Link>
           <button
             type="button"
             onClick={onMobileClose}

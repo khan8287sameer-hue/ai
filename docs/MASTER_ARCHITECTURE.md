@@ -15,7 +15,7 @@ ELEVYN.LOG is a local-first AI + cybersecurity operating system. All processing 
 | Backend | FastAPI + Python 3.12 | API server, business logic |
 | Database | SQLite | Persistent storage |
 | Frontend | Next.js 16 + React 19 | User interface |
-| Terminal | pywinpty ConPTY | Real terminal sessions |
+| Terminal | pywinpty WinPTY | Real terminal sessions |
 | AI | Ollama (qwen3.5:4b) | Local language model |
 | Streaming | WebSocket + SSE | Real-time output |
 

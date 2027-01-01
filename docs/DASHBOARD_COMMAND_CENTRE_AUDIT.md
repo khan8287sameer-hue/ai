@@ -143,7 +143,7 @@ The Dashboard Command Centre redesign is implemented and live at `/`:
 - **Routes/endpoints:** `/api/system/*` (telemetry, pulse, model, ollama start/stop), `/api/visualizations/*`, `/api/terminal/*` (info, workspace, sessions, input, resize, cancel, stream WS, output, audit, approvals, assist, diagnose).
 - **Schema:** DB migrated to v8 (`terminal_sessions_approvals`) adding `terminal_sessions`, `terminal_audit_events`, `terminal_approvals` tables plus indexes; baseline data preserved, no seeded rows left in the live DB.
 - **Tests:** `tests/test_system.py` (7 passing) + `tests/test_terminal.py` (real PTY, policy, approvals, gateway, cleanup) + `tests/test_persistence.py` (schema v8 migration).
-- **Terminal:** real ConPTY (pywinpty) PowerShell + CMD sessions, WebSocket streaming, approval-gated AI assist, one-shot execution gateway, secret redaction, textual policy guard (no OS sandbox — documented in `docs/INTEGRATED_TERMINAL_SECURITY_REPORT.md`).
+- **Terminal:** real WinPTY (pywinpty) PowerShell + CMD sessions, WebSocket streaming, approval-gated AI assist, one-shot execution gateway, secret redaction, textual policy guard (no OS sandbox — documented in `docs/INTEGRATED_TERMINAL_SECURITY_REPORT.md`).
 - **Styling:** distinct `.dash-*` Command Centre identity (emerald/cyan hero, angular HUD panels) and `.term-*` terminal identity; xterm.js v6 + addon-fit, lazy 3D vs 2D globe, reduced-motion support.
 - **Verification:** `npx tsc --noEmit` clean, `npm run lint` 0 errors, `npm run build` produces all 18 routes including `/terminal`, backend `pytest` 92 passing, live `/api/terminal/info` returns `supported: true`, and a real PowerShell session + approval-gated execution were verified against the running backend.
 

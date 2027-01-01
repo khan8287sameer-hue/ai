@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   closeTerminalSession,
@@ -8,7 +8,7 @@ import {
   type TerminalSession as BackendSession,
 } from "@/lib/terminal";
 import { cn } from "@/lib/utils";
-import { Copy, Plus, Power, RotateCcw, Terminal as TerminalIcon, X } from "lucide-react";
+import { Plus, Terminal as TerminalIcon, X } from "lucide-react";
 
 const TerminalSession = dynamic(() => import("./TerminalSession").then((mod) => mod.TerminalSession), {
   ssr: false,
@@ -97,25 +97,14 @@ export function TerminalPanel({
         </div>
         <div className="flex items-center gap-1">
           {session ? (
-            <>
-              <button
-                type="button"
-                onClick={closeSession}
-                aria-label="Close terminal"
-                className="flex h-6 w-6 items-center justify-center rounded border border-white/[0.08] hover:bg-white/[0.05] text-xs"
-              >
-                <X className="h-3 w-3" aria-hidden />
-              </button>
-              <button
-                type="button"
-                onClick={() => {}}
-                aria-label="Interrupt"
-                disabled
-                className="flex h-6 w-6 items-center justify-center rounded border border-white/[0.08] opacity-50 text-xs"
-              >
-                <Power className="h-3 w-3" aria-hidden />
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={closeSession}
+              aria-label="Close terminal"
+              className="flex h-6 w-6 items-center justify-center rounded border border-white/[0.08] hover:bg-white/[0.05] text-xs"
+            >
+              <X className="h-3 w-3" aria-hidden />
+            </button>
           ) : (
             <button
               type="button"

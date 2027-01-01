@@ -562,7 +562,7 @@ html {
   }
 }
 
-/* xterm.js integration overrides — keep elevyn typography inside the viewport */
+/* xterm.js integration overrides - keep elevyn typography inside the viewport */
 .xterm {
   --xterm-font-family: var(--font-mono);
   --xterm-font-size: 13px;

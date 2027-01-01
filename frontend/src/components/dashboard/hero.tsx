@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import {
   Activity,
@@ -99,36 +100,6 @@ function Ring({
         }}
       />
     </g>
-  );
-}
-
-function LogoMark() {
-  return (
-    <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-viz-green/35 bg-gradient-to-br from-viz-green/20 via-viz-cyan/10 to-transparent shadow-[0_0_28px_-6px_rgba(0,255,136,0.45)]">
-      <svg viewBox="0 0 32 32" className="h-6 w-6" aria-hidden>
-        <defs>
-          <linearGradient id="hero-logo-grad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#00ff88" />
-            <stop offset="55%" stopColor="#22e4ff" />
-            <stop offset="100%" stopColor="#4f8cff" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M16 2.6 27.6 9.3v13.4L16 29.4 4.4 22.7V9.3L16 2.6Z"
-          fill="none"
-          stroke="url(#hero-logo-grad)"
-          strokeWidth="1.5"
-        />
-        <path
-          d="M11 10.5h10M11 16h7.5M11 21.5h10"
-          fill="none"
-          stroke="url(#hero-logo-grad)"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-        />
-        <circle cx="21.5" cy="16" r="1.9" fill="#00ff88" />
-      </svg>
-    </span>
   );
 }
 
@@ -280,7 +251,16 @@ export function CommandHero({
         {/* Left: identity + command bar */}
         <div className="flex min-w-0 flex-col xl:col-span-7">
           <div className="flex flex-wrap items-center gap-2.5">
-            <LogoMark />
+            <span className="relative flex h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-violet-400/35 bg-black-deep shadow-[0_0_28px_-6px_rgba(168,85,247,0.65)]">
+              <Image
+                src="/elevyn-logo-mark.png"
+                alt="elevyn.log logo"
+                width={44}
+                height={44}
+                preload
+                className="h-full w-full object-cover"
+              />
+            </span>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="text-sm font-semibold tracking-[0.28em] text-text-primary">
                 ELEVYN.LOG

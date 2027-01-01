@@ -29,12 +29,12 @@ All work committed locally; no push/deploy performed.
 | `backend/app/api/system.py` | New: telemetry, pulse, model switch, scoped Ollana start/stop |
 | `backend/app/services/system_service.py` | psutil sampler + Windows PDH GPU + Ollana probe/model switch |
 | `backend/app/api/terminal.py` | New: `/api/terminal/*` REST + WebSocket routes |
-| `backend/app/services/terminal_sessions.py` | New: pywinpty ConPTY session manager, streaming, housekeeping, cancel (CTRL_BREAK) |
+| `backend/app/services/terminal_sessions.py` | New: pywinpty WinPTY session manager, streaming, housekeeping, interrupt (Ctrl+C for running commands; Ctrl+E/backspace line clear when idle) |
 | `backend/app/services/terminal_approvals.py` | New: approval queue, approve/reject/execute/cancel/diagnose, one-shot gateway |
 | `backend/app/services/terminal_ai.py` | New: local Ollana proposals + diagnosis (never executes) |
 | `backend/app/services/terminal_gateway.py` | New: one-shot approved-command execution (shell=False, bounded, timeout, redacted) |
 | `backend/app/services/terminal_policy.py` | New: cwd validation, env strip, secret redaction, command policy classifier |
-| `backend/app/services/_console_break_helper.py` | New: helper process to raise console CTRL_BREAK on a PTY session |
+| `backend/app/services/_console_break_helper.py` | Removed: WinPTY delivers raw `0x03` as real Ctrl+C for foreground commands, so no helper process is needed |
 | `backend/main.py` | Registered `terminal_router`; lifespan starts/stops `terminal_sessions` |
 | `backend/requirements.txt` | Added `pywinpty`, `psutil` |
 | `backend/tests/test_system.py` | 7 tests; Ollana probe mocked; sampler state reset between tests |

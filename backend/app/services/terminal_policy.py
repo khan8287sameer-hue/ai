@@ -547,12 +547,6 @@ _CRITICAL_PATTERNS: List[Tuple[re.Pattern[str], str]] = [
 _HIGH_PATTERNS: List[Tuple[re.Pattern[str], str]] = [
     (
         re.compile(
-            r"(?i)\b(?:remove-item|ri|del|erase|rmdir|rd|rm|unlink|clear-content|clc|shred|srm)\b"
-        ),
-        "Destructive file or item deletion requires approval.",
-    ),
-    (
-        re.compile(
             r"(?i)\b(?:set|new|stop|restart|start|remove|suspend|resume)-service\b|"
             r"\bsc(?:\.exe)?\s+(?:create|delete|config|start|stop|pause|continue|failure|sdset)\b|"
             r"\bschtasks\b|\b(?:register|unregister|set|disable|enable)-scheduledtask\b|"
@@ -621,6 +615,12 @@ _MEDIUM_PATTERNS: List[Tuple[re.Pattern[str], str]] = [
     ),
     (
         re.compile(
+            r"(?i)\b(?:remove-item|ri|del|erase|rmdir|rd|rm|unlink|clear-content|clc|shred|srm)\b"
+        ),
+        "File or item deletion requires approval.",
+    ),
+    (
+        re.compile(
             r"(?i)\b(?:set-content|out-file|copy-item|copy|xcopy|robocopy|move-item|"
             r"move|mv|rename-item|ren|rename|tee-object|truncate)\b|"
             # Redirecting to the null device discards output and writes no
@@ -653,9 +653,12 @@ def classify_command(command: str) -> PolicyDecision:
 
     - ``forbidden`` commands (elevation, elevyn.log policy/DB/.env tampering)
       can never run, even with approval.
-    - ``low`` risk commands are allowed in a manual terminal.
-    - ``medium`` / ``high`` / ``critical`` commands are blocked in manual
-      terminals and require an explicit AI approval decision.
+    - ``low`` and ``medium`` risk commands are allowed directly in a manual
+      terminal so normal shell workflows (editing, redirection, file
+      operations, history, completion, local tools, network/package commands)
+      work without approval friction.
+    - ``high`` and ``critical`` commands are gated behind an explicit human
+      approval decision in the AI Terminal tab.
     """
     text = " ".join((command or "").split())
     if not text:
@@ -687,4 +690,4 @@ def classify_command(command: str) -> PolicyDecision:
     if level in ("low", "medium"):
         add(_MEDIUM_PATTERNS, "medium")
 
-    return PolicyDecision(level, reasons[:8], False, level != "low")
+    return PolicyDecision(level, reasons[:8], False, level in ("high", "critical"))

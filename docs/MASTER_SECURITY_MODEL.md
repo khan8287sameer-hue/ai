@@ -44,10 +44,10 @@
 
 ## Session Security
 
-- ConPTY sessions run with current user token
+- WinPTY/PTY sessions run with current user token
 - No OS-level sandbox (documented limitation)
 - Stripped child environment (allowlist only)
-- Console CTRL_BREAK for interruption
+- Ctrl+C console interrupt for cancellation
 - Session timeout (idle/lifetime limits)
 
 ## Approval Workflow

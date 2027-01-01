@@ -54,7 +54,7 @@
 | File | Purpose | Status |
 |------|---------|--------|
 | `system_service.py` | psutil telemetry, Ollama probe/model switch, scoped Ollama start-stop | Complete |
-| `terminal_sessions.py` | pywinpty ConPTY session manager, streaming, housekeeping | Complete |
+| `terminal_sessions.py` | pywinpty WinPTY session manager, streaming, housekeeping | Complete |
 | `terminal_approvals.py` | Approval queue, one-shot gateway, decision lifecycle | Complete |
 | `terminal_policy.py` | Command policy classifier, cwd validation, env stripping, secret redaction | Complete |
 | `terminal_gateway.py` | One-shot execution gateway, bounded output, timeout, cancellation | Complete |
@@ -119,7 +119,7 @@
 
 1. **Loopback-only backend** - All backend communication is `127.0.0.1:8000`, no external exposure
 2. **Schema versioning** - v10 with migration system, backward compatible
-3. **PTY-based terminal** - Real ConPTY PowerShell/CMD sessions with approval gateway
+3. **PTY-based terminal** - Real WinPTY PowerShell/CMD sessions with approval gateway
 4. **Approval gateway** - All destructive operations require explicit human approval
 5. **Secret redaction** - Comprehensive secret pattern matching for audit logs
 6. **Policy classifier** - Low/medium/high/critical risk classification with forbidden command detection

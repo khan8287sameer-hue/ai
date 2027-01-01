@@ -72,18 +72,26 @@ JWTs, and `user:pass@host` URLs. Redacted output is truncated to a safe limit.
 - **Critical (approval required):** disk/partition/boot operations,
   shutdown/restart, security-event-log clearing, drive-root/system-directory
   deletion, HKLM/HKCR/HKU registry delete/restore, `regedit`.
-- **High/Medium (approval required):** file deletion/overwrite/redirect,
-  process kill/spawn, dynamic code evaluation (`iex`, `Invoke-Expression`),
-  service/scheduled-task/registry/firewall/execution-policy/permission changes,
-  network tools (`curl`, `wget`, `Invoke-WebRequest`, `ssh`, `ftp`, `nmap`,
-  `docker pull/push/login/run`), package installs/publishes (`npm install`,
-  `pip install`, `winget`, `choco`), remote Git (`clone`, `push`, `fetch`).
+- **High (approval required):** process kill/spawn, dynamic code evaluation
+  (`iex`, `Invoke-Expression`), service/scheduled-task/registry/firewall/
+  execution-policy/permission changes and destructive Git operations
+  (`git clean`, `reset --hard`, force push, branch delete).
+- **Medium (allowed in manual terminal):** file deletion/overwrite/redirection/
+  copy/move/rename, network tools (`curl`, `wget`, `Invoke-WebRequest`, `ssh`,
+  `ftp`, `nmap`, `docker pull/push/login/run`), package installs/publishes
+  (`npm install`, `pip install`, `winget`, `choco`) and remote Git (`clone`,
+  `push`, `fetch`). This keeps ordinary shell workflows usable without
+  approval friction.
 - **Low (allowed in manual terminal):** read-only inspection (`Get-ChildItem`,
   `git status`, `Write-Output`, …).
 
-Manual input above `low`, or any unverifiable line (history recall, tab
-completion, unknown escape), is blocked with a `command_blocked` notice and
-audited as `input_blocked`.
+Directly typed forbidden, high-risk or critical lines are blocked with a
+`command_blocked` notice and audited as `input_blocked` before the shell
+receives Enter. Interactive line editing (history recall, tab completion and
+cursor/control keys) is forwarded to the shell so the terminal works normally;
+the classifier is textual defence-in-depth and does not reconstruct the final
+shell buffer after interactive editing. AI proposals always require explicit
+human approval regardless of risk level.
 
 ### 2.6 Approval gate (human-in-the-loop)
 AI-proposed commands never execute automatically. `POST /api/terminal/assist`
@@ -107,12 +115,12 @@ fixed shell argument vector (never user-supplied args, never `shell=True`):
 - cancel aborts the process tree.
 
 ### 2.8 Manual-terminal interrupt
-Cancellation raises a real Windows console `CTRL_BREAK` event on the pseudo
-console (via a short-lived helper that attaches to the session console). Raw
-`0x03` written to a ConPTY input pipe is treated as text by the hosted shell,
-so it is not relied upon as an interrupt. PowerShell's debugger prompt
-(`[DBG]:`) left by CTRL_BREAK is answered with `q` to abort the suspended
-pipeline and return to the normal prompt.
+Cancellation uses the pywinpty WinPTY backend, which maps a standalone raw
+`0x03` to a real Windows Ctrl+C console event for a foreground command. At an
+idle prompt WinPTY emits a literal `c`; a short follow-up backspace burst
+removes that artifact and any pending input line. An earlier ConPTY approach
+was rejected because raw `0x03` written to a ConPTY input pipe is treated as
+text by the hosted shell and does not interrupt a running pipeline.
 
 ### 2.9 Audit logging
 All session start/input/exit/close, approval create/decide/execute/cancel, and
@@ -140,7 +148,7 @@ ring only).
 | Modifying approval/security policy from terminal | **Forbidden** | `.env`, elevyn.log DB files, `terminal_*`, `/api/terminal` paths are always forbidden. |
 | Non-Windows hosts | PTY sessions unavailable | `pty_available()` false on non-Windows; sessions report `501`. One-shot gateway is Windows-only. |
 | Secret redaction completeness | Best-effort regex | Redaction is pattern-based; novel secret formats may not be matched. Review output before sharing. |
-| PTY escape-sequence tracking | Heuristic | Input line tracking covers common keys; complex escape sequences mark the line unverifiable and block it (safe failure mode). |
+| PTY line tracking | Heuristic | Directly typed lines are tracked for policy checks; history recall, completion and complex editing are forwarded to the shell for normal usability and bypass the textual line guard. |
 
 ---
 
@@ -148,7 +156,7 @@ ring only).
 
 - Backend `pytest`: 92 passing, including terminal tests for PowerShell/CMD
   session start, interactive input, streaming WebSocket, multi-session, cwd
-  traversal/symlink rejection, manual high-risk block, AI approval
+  traversal/symlink rejection, manual workflow/history/tab/high-risk guard, AI approval
   create/reject/approve+execute, timeout, cancel, cleanup, secret redaction
   in audit/output, and env secret stripping.
 - Live backend verified: real PowerShell session streams output, `exit 7`

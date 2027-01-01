@@ -171,3 +171,20 @@ npm run lint   → ✅ 0 errors, 212 warnings (unused vars only)
 - **Academy implementation:** 🟡 Pending (will begin after this report)
 
 **Overall platform QA status: ✅ PASS — ready for Academy Phase**
+
+---
+
+## 7.11 Final Addendum — Terminal, Academy & Branding Pass (2027-01-01)
+
+**Status:** ✅ PASS — platform ready to share
+
+- **ELEVYN ACADEMY:** implemented with the full 15-module / 45-lesson catalog, progress/bookmarks/recently-viewed persistence, onboarding & replayable tours, guided spotlight walkthroughs, search/filters, checklists, and interactive examples. Academy Playwright suite passed 40/40 checks.
+- **Integrated Terminal:** switched from ConPTY to **pywinpty WinPTY**. Interactive editing, history recall, tab completion, cursor editing, Ctrl+C interruption of foreground commands, prompts, multi-session tabs, fullscreen + Escape, AI assistant panel, and mobile layout are verified working. Idle/blocked input clears with Ctrl+E + backspaces (WinPTY emits a literal `c` for raw `0x03` at an idle prompt); high/critical commands remain approval-gated, forbidden commands blocked, medium-risk manual commands allowed. Backend `tests/test_terminal.py`: **18 passed**.
+- **Branding:** official user-supplied logo lockup and icon mark applied to sidebar, dashboard hero, favicon, app icon, Apple icon, and Open Graph image; no placeholder branding remains.
+- **Full backend suite:** `426 passed, 1 skipped, 1 warning` (warning is the pre-existing pytest-asyncio loop-scope notice).
+- **Frontend:** `npx tsc --noEmit` clean; `npm run lint` 0 errors (192 pre-existing warnings); `npm run build` succeeds for all routes (including `/terminal`, `/academy`, and image metadata routes).
+- **Live route QA (production build):** 29 routes crawled on `http://localhost:3000` against live backend `http://127.0.0.1:8000` — **0 failures, 0 console errors, 0 page errors, 0 HTTP ≥400 API responses**, all pages have visible official logo, no mojibake, no overflow at 1440×950.
+- **Assets & metadata:** `/elevyn-logo.png`, `/elevyn-logo-mark.png`, `/favicon.ico`, `/icon.png`, `/apple-icon.png`, `/opengraph-image.png` all return HTTP 200 with image content; home page exposes favicon links and `og:image`.
+- **Mobile QA (390×844):** key routes (`/`, `/academy`, `/terminal`, `/tools`, `/skills`, `/settings`, `/dashboard`, `/chat`) render with no horizontal overflow and a loaded official logo.
+- **Terminal E2E:** every functional Playwright check passed (auto-session, focus, viewport, command echo/output, tab completion, file edit/delete at medium risk, Ctrl+C interrupts `Start-Sleep`, high-risk/forbidden blocks with notices, session survives blocks, audit events, multi-session tabs/switching/closing, fullscreen + Escape, AI panel, clear screen, logo assets, no console errors, mobile terminal).
+- **Example data / tools intact:** capability registry reports 90 tools (27 operational) and 100 skills; 12 capability agents, seeded approvals/audit events, OSINT investigations, conversation history, and academy state remain available. QA-only probe approval was cancelled; no live data was destroyed.

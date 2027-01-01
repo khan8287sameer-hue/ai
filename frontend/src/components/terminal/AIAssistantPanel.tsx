@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  TerminalAssistRequest,
   TerminalDiagnoseResponse,
   TerminalProposal,
   TerminalShell,
@@ -14,10 +13,8 @@ import {
   type TerminalApproval,
   terminalAssist,
 } from "@/lib/terminal";
-import { formatDateTime } from "@/lib/viz-theme";
 import { cn } from "@/lib/utils";
 import {
-  ArrowRight,
   Check,
   CheckCircle2,
   Copy,
@@ -145,21 +142,8 @@ export function AIAssistantPanel({
         void fetchApprovals();
       }
     },
-    []
+    [fetchApprovals]
   );
-
-  const handleExecute = useCallback(async (id: number) => {
-    setApprovalsBusy(true);
-    try {
-      const updated = await decideTerminalApproval(id, "approve", { execute: true });
-      setApprovals((prev) =>
-        prev.map((a) => (a.id === id ? updated : a))
-      );
-    } finally {
-      setApprovalsBusy(false);
-      void fetchApprovals();
-    }
-  }, []);
 
   const handleCancel = useCallback(async (id: number) => {
     setApprovalsBusy(true);
@@ -172,7 +156,7 @@ export function AIAssistantPanel({
       setApprovalsBusy(false);
       void fetchApprovals();
     }
-  }, []);
+  }, [fetchApprovals]);
 
   const handleDiagnose = useCallback(async (id: number) => {
     setDiagnosing(id);
@@ -327,14 +311,6 @@ export function AIAssistantPanel({
                         Submit for approval
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => void handleSubmitDiagnosed(p)}
-                      disabled={p.forbidden || assistBusy}
-                      className="flex items-center gap-1.5 rounded border border-white/[0.1] bg-white/[0.03] px-2 py-1 text-[10px] font-medium text-text-secondary hover:bg-white/[0.05] disabled:opacity-50"
-                    >
-                      Execute (needs approval)
-                    </button>
                   </div>
                 </li>
               ))}
@@ -389,16 +365,7 @@ export function AIAssistantPanel({
                       className="flex items-center gap-1 rounded border border-viz-green/40 bg-viz-green/10 px-2 py-1 text-[9px] font-medium text-viz-green hover:bg-viz-green/20 disabled:opacity-50"
                     >
                       <Check className="h-2.5 w-2.5" aria-hidden />
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      disabled={approvalsBusy}
-                      onClick={() => void handleExecute(a.id)}
-                      className="flex items-center gap-1 rounded border border-viz-cyan/40 bg-viz-cyan/10 px-2 py-1 text-[9px] font-medium text-viz-cyan hover:bg-viz-cyan/20 disabled:opacity-50"
-                    >
-                      <ArrowRight className="h-2.5 w-2.5" aria-hidden />
-                      Run
+                      Approve &amp; run
                     </button>
                     <button
                       type="button"

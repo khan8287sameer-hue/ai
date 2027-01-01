@@ -21,12 +21,11 @@ Code audit scans real local projects using only installed tools (bandit, semgrep
 **Mitigation:** Install tools manually (e.g. `pip install bandit semgrep gitleaks`) and refresh the tools list.
 
 ### 4. Windows-Only PTY Sessions
-Terminal sessions use Windows ConPTY (pywinpty). Non-Windows hosts cannot open real PTY sessions.
+Terminal sessions use Windows PTY support via pywinpty's WinPTY backend. Non-Windows hosts cannot open real PTY sessions.
 
 **Mitigation:** Reports 501 (unsupported) on non-Windows hosts.
 
 ### 5. Terminal Limitations
-- PowerShell Start-Sleep may not respond immediately to CTRL_BREAK
 - WebSocket streaming may have timing issues under high load
 - PTY escape sequence tracking is heuristic-based
 

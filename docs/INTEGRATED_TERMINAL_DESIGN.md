@@ -13,7 +13,7 @@ Provide an integrated terminal inside `elevyn.log` where:
 - The **browser never executes shell commands itself**; every session, input,
   output, approval and gateway run comes from the local backend on
   `127.0.0.1:8000` (loopback only, no CDNs, no telemetry).
-- Real Windows ConPTY (pywinpty) sessions for PowerShell 5.1 and CMD are
+- Real Windows PTY (pywinpty WinPTY backend) sessions for PowerShell 5.1 and CMD are
   supported on the dev host; when unavailable the backend reports `501`
   instead of simulating execution.
 - Manual terminals and AI-assisted terminals are **distinct flows**: AI
@@ -52,14 +52,17 @@ backend (FastAPI, 127.0.0.1:8000)
    workspace root; metadata persisted to `terminal_sessions`.
 2. Browser opens `WS /api/terminal/sessions/{id}/stream` → server pushes live
    PTY output; browser sends `input`/`resize`/`cancel` JSON frames.
-3. On `Enter`, the backend policy classifier evaluates the tracked input line:
-   low-risk commands submit to the PTY; anything above low or unverifiable
-   (history recall, tab completion) is blocked with a WebSocket `notice`
-   telling the user to use the AI Terminal tab.
-4. `POST /api/terminal/sessions/{id}/cancel` raises a real Windows console
-   `CTRL_BREAK` event on the pseudo console via a short-lived helper process
-   (raw `0x03` written to a ConPTY input pipe is treated as text, not an
-   interrupt).
+3. On `Enter`, the backend policy classifier evaluates directly typed input
+   lines: ordinary low/medium-risk commands (editing, redirection, pipelines,
+   local tools, package managers, network clients, Git) submit to the PTY;
+   forbidden, high-risk and critical commands are blocked with a WebSocket
+   `notice` and audited. Interactive shell editing (history recall, tab
+   completion, cursor/control editing) is forwarded to the shell so the
+   terminal behaves normally.
+4. `POST /api/terminal/sessions/{id}/cancel` interrupts a running foreground
+   command with a real Windows Ctrl+C event via the WinPTY backend; at an idle
+   prompt WinPTY's literal `c` artifact and any pending line are removed with a
+   follow-up backspace cleanup.
 5. `DELETE /api/terminal/sessions/{id}` terminates the process tree.
 
 ### AI-assisted flow (distinct from manual)
@@ -89,7 +92,7 @@ backend (FastAPI, 127.0.0.1:8000)
 | `/api/terminal/sessions/{id}` | GET/DELETE | Session metadata / close + process tree kill |
 | `/api/terminal/sessions/{id}/input` | POST | Write input to PTY (policy-checked on Enter) |
 | `/api/terminal/sessions/{id}/resize` | POST | Resize PTY |
-| `/api/terminal/sessions/{id}/cancel` | POST | CTRL_BREAK interrupt / clear line |
+| `/api/terminal/sessions/{id}/cancel` | POST | Ctrl+C interrupt / clear line |
 | `/api/terminal/sessions/{id}/output` | GET | In-memory output ring snapshot |
 | `/api/terminal/sessions/{id}/stream` | WS | Live PTY output + input/resize/cancel frames |
 | `/api/terminal/audit` | GET | Redacted audit log |
@@ -148,9 +151,13 @@ WebSocket origin is checked against `FRONTEND_ORIGIN` (localhost/127.0.0.1 only)
 - `classify_command()` → `low`/`medium`/`high`/`critical` + `forbidden` +
   `requires_approval`. Forbidden = privilege elevation (runas/sudo/-Verb RunAs)
   and elevyn.log self-tamper (.env, DB, approval/security internals). Critical
-  = disk/boot/shutdown/service/registry/drive-root deletion. Medium/high =
-  network, package/publish, overwrite/redirect, process kill/spawn, dynamic
-  eval, remote git.
+  = disk/boot/shutdown/drive-root/system-directory deletion and HKLM registry
+  tampering. High (approval required) = services, scheduled tasks, registry,
+  firewall, execution policy, permissions/ownership, process kill/spawn,
+  dynamic eval and destructive Git. Medium (allowed manually for normal shell
+  workflows) = file deletion/overwrite/redirection/copy/move/rename, network
+  tools, package installs/publishes and remote Git. AI proposals are always
+  routed through explicit human approval regardless of risk level.
 
 ---
 
@@ -184,7 +191,9 @@ WebSocket origin is checked against `FRONTEND_ORIGIN` (localhost/127.0.0.1 only)
 - Child environment stripped to an allowlist; no secrets inherited.
 - Secrets redacted from audit logs and persisted gateway output.
 - Manual terminals cannot run privilege elevation or touch elevyn.log
-  internals (.env, SQLite DB, approval tables).
+  internals (.env, SQLite DB, approval tables) when typed directly; high-risk
+  and critical commands are blocked pending explicit AI approval. Interactive
+  line editing is forwarded normally for terminal usability.
 - AI proposals never auto-execute; explicit human approval required; each
   approved command runs exactly once through the gateway.
 - The policy guard is **textual defence-in-depth, not an OS sandbox**: terminal

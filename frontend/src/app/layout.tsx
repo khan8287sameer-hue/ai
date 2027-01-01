@@ -13,6 +13,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_FRONTEND_URL || "http://localhost:3000"
+  ),
+  applicationName: "elevyn.log",
   title: "elevyn.log",
   description: "Local-first AI control centre",
 };

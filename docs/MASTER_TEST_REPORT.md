@@ -33,7 +33,7 @@
 
 ## Known Limitations
 
-1. Terminal PTY cancellation timing - PowerShell Start-Sleep commands may not respond immediately to CTRL_BREAK
+1. Terminal PTY uses WinPTY; Ctrl+C interrupts foreground PowerShell commands such as Start-Sleep promptly (verified), while idle/blocked clearing uses Ctrl+E + backspaces to avoid inserting a literal `c`.
 2. WebSocket streaming may have timing issues under high load
 3. No automated GUI testing
 

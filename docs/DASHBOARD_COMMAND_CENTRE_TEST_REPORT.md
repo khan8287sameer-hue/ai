@@ -52,8 +52,9 @@ Real PTY-backed tests against a temporary isolated DB + tmp workspace root:
   clears and next command runs; `input_blocked` audit events recorded.
 - Session creation rejects unapproved cwd (`../outside`, absolute out-of-root,
   `\\?\`, missing, `bash` shell).
-- Cancel interrupts a foreground loop (console CTRL_BREAK); session stays usable
-  afterwards; `session_cancelled` audit event.
+- Cancel interrupts a foreground command with real Ctrl+C (WinPTY); idle/blocked
+  clearing uses Ctrl+E + backspaces so no stray character is inserted. Session
+  stays usable afterwards; `session_cancelled` audit event.
 - Idle session cleaned up by housekeeping (`idle_timeout`, actor `system`).
 - Approval queue: forbidden commands refused (403) before queuing; reject
   flow executes nothing; approve+execute runs once (PowerShell `APPR_5`,
