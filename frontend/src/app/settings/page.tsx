@@ -115,6 +115,20 @@ const SETTING_ROWS: SettingRow[] = [
     type: "boolean",
     section: "ai",
   },
+  {
+    key: "beginner_mode",
+    label: "Beginner Mode",
+    desc: "Enable guided workflows, safe tools, plain-language findings, and auto safety checks for new users.",
+    type: "boolean",
+    section: "general",
+  },
+  {
+    key: "monitoring_enabled",
+    label: "Automatic Monitoring",
+    desc: "Enable hourly background checks on watched domains and folders for changes (DNS, certificates, files).",
+    type: "boolean",
+    section: "system",
+  },
 ];
 
 const SECTIONS: Array<{ id: string; label: string; desc: string; icon: React.ElementType }> = [
@@ -421,6 +435,48 @@ export default function SettingsPage() {
               handled server-side and never transmitted to the browser.
             </p>
           </div>
+        </SectionCard>
+
+        <SectionCard
+          title="Automatic Monitoring"
+          description="Enable background checks on watched domains and folders."
+          accent="green"
+        >
+          {rowsBySection["system"]?.map((row) => (
+            <div key={row.key} className="flex items-center justify-between gap-4 py-3 border-b border-border/50 last:border-0">
+              <div>
+                <p className="text-sm font-medium text-text-primary">{row.label}</p>
+                <p className="text-xs text-text-muted">{row.desc}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {row.type === "boolean" && (
+                  <select
+                    value={pendingChanges[row.key] ?? settings[row.key] ?? "false"}
+                    onChange={(e) => handleInputChange(row.key, e.target.value)}
+                    className="h-10 w-auto rounded-md border border-border bg-black-deep px-3 text-sm text-text-primary"
+                  >
+                    <option value="true">Enabled</option>
+                    <option value="false">Disabled</option>
+                  </select>
+                )}
+                {row.type === "text" && (
+                  <input
+                    value={pendingChanges[row.key] ?? settings[row.key] ?? ""}
+                    onChange={(e) => handleInputChange(row.key, e.target.value)}
+                    className="h-10 w-full max-w-xs rounded-md border border-border bg-black-deep px-3 text-sm text-text-primary"
+                  />
+                )}
+                {row.type === "number" && (
+                  <input
+                    type="number"
+                    value={pendingChanges[row.key] ?? settings[row.key] ?? ""}
+                    onChange={(e) => handleInputChange(row.key, e.target.value)}
+                    className="h-10 w-auto rounded-md border border-border bg-black-deep px-3 text-sm text-text-primary"
+                  />
+                )}
+              </div>
+            </div>
+          ))}
         </SectionCard>
         </>
         ) : (

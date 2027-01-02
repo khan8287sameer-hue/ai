@@ -64,6 +64,7 @@ import { TelegramBanner } from "@/components/common/TelegramBanner";
 import { EducationalWarningPopup } from "@/components/common/EducationalWarningPopup";
 import { StartHereWizard } from "@/components/common/StartHereWizard";
 import { BeginnerModeBanner } from "@/components/common/BeginnerModeBanner";
+import { FeatureModulesGrid } from "@/components/dashboard/feature-modules";
 
 function messageOf(err: unknown, fallback: string): string {
   return toErrorMessage(err, fallback);
@@ -592,6 +593,8 @@ export default function HomePage() {
 
             <TerminalPanel title="Terminal" height="h-64" collapsible />
 
+            <FeatureModulesGrid />
+
             {/* Workspace snapshot — preserved existing dashboard surfaces */}
             <section aria-label="Workspace snapshot" className="space-y-4 pt-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -692,10 +695,7 @@ export default function HomePage() {
       <TelegramBanner />
       <EducationalWarningPopup />
       <StartHereWizard />
-      <BeginnerModeBanner
-        onToggle={() => { /* TODO: call settings API to toggle beginner_mode */ }}
-        onHelp={() => { /* TODO: open help panel */ }}
-      />
+      <BeginnerModeBanner onHelp={() => { /* TODO: open help panel */ }} />
     </div>
   );
 }

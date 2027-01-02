@@ -21,6 +21,16 @@ export function EducationalWarningPopup({
   }, []);
 
   const handleDismiss = () => {
+    // Always dismiss and store preference if checkbox is checked
+    if (dontShowAgain) {
+      localStorage.setItem(STORAGE_KEY, "true");
+    }
+    setOpen(false);
+    onDismiss?.();
+  };
+
+  const handleContinue = () => {
+    // "I Understand & Continue" - always dismiss and optionally store preference
     if (dontShowAgain) {
       localStorage.setItem(STORAGE_KEY, "true");
     }
@@ -102,7 +112,7 @@ export function EducationalWarningPopup({
           </button>
           <button
             type="button"
-            onClick={handleDismiss}
+            onClick={handleContinue}
             className="flex h-9 w-auto items-center justify-center gap-2 rounded-lg bg-brand-violet text-black-deep font-medium px-4 py-2 text-sm transition-colors hover:bg-brand-violet-hover"
           >
             <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />

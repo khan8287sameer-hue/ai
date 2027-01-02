@@ -1,12 +1,27 @@
 "use client";
 
+import { useState } from "react";
 import { Shield, Zap, HelpCircle, X, Settings, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/hooks/use-settings";
 
-export function BeginnerModeBanner({ onToggle, onHelp }: { onToggle: () => void; onHelp: () => void }) {
-  const { settings, loading: settingsLoading } = useSettings();
+export function BeginnerModeBanner({ onHelp }: { onHelp: () => void }) {
+  const { settings, loading: settingsLoading, update } = useSettings();
   const beginnerMode = settings?.beginner_mode === "true";
+  const [toggling, setToggling] = useState(false);
+
+  if (settingsLoading) return null;
+
+  const handleToggle = async () => {
+    setToggling(true);
+    try {
+      await update({ beginner_mode: beginnerMode ? "false" : "true" });
+    } catch (err) {
+      console.error("Failed to toggle beginner mode:", err);
+    } finally {
+      setToggling(false);
+    }
+  };
 
   if (settingsLoading) return null;
 
@@ -44,7 +59,8 @@ export function BeginnerModeBanner({ onToggle, onHelp }: { onToggle: () => void;
           </button>
           <button
             type="button"
-            onClick={onToggle}
+            onClick={handleToggle}
+            disabled={toggling}
             className={cn(
               "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-violet/50",
               beginnerMode
